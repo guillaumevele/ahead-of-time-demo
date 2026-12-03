@@ -1,4 +1,4 @@
-"""Command line: python -m aot {propose,review,execute,log}"""
+"""Command line: python -m aot {propose,review,execute,log,sources}"""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import agent, approval, tracing
+from . import agent, approval, sources, tracing
 from . import decision as generic
 from .store import DEFAULT_DB_PATH, SERIES, Store, regular_series
 
@@ -25,6 +25,7 @@ def main() -> int:
     e = sub.add_parser("execute", help="dry-run an approved action")
     e.add_argument("id")
     sub.add_parser("log", help="print the action log")
+    sub.add_parser("sources", help="load the team's data (sources.toml) and show what was read")
     args = ap.parse_args()
 
     store = Store(DEFAULT_DB_PATH)
@@ -40,6 +41,7 @@ def main() -> int:
                     spec = generic.load_spec(args.spec)
                     for name in SERIES:
                         store.load_series(name)
+                    sources.load(store)
                     result = generic.propose(store, spec, tracing.from_env(), allow_untraced=args.allow_untraced)
                 else:
                     store.load_series()
@@ -74,6 +76,13 @@ def main() -> int:
             except approval.ApprovalError as err:
                 print(f"refused: {err}", file=sys.stderr)
                 return 2
+        elif args.cmd == "sources":
+            report = sources.load(store)
+            if not report:
+                print(f"no source: copy sources.example.toml to {sources.DEFAULT_PATH.name} and fill it in")
+            for item in report:
+                print(json.dumps(item, ensure_ascii=False))
+            return 1 if any("error" in item for item in report) else 0
         elif args.cmd == "log":
             ev = store.events()
             print(ev.to_string(index=False) if not ev.empty else "(empty)")

@@ -210,8 +210,7 @@ daily peak at a set hour, an injected spike, quarter-hourly data); `tests/test_c
 from Vibe's real answer of 2026-12-03 ("Le pic horaire atteint 61 760 MW", an anomaly called the
 peak); `tests/test_mcp_server.py` starts the server and calls it through the stdio protocol.
 The critic is advice the agent chooses to follow: only a pipeline that applies `check_answer` to
-the final text makes it a guarantee, as for the human approval. Not tested: a LibreChat instance, and ClickHouse Cloud as a
-data source (the server reads the embedded chDB only).
+the final text makes it a guarantee, as for the human approval. Not tested: a LibreChat instance.
 
 ## Any decision, not only electricity
 
@@ -233,6 +232,22 @@ uv run python -m aot execute <id>                             # dry run only
 The proposal records the gap with the reference, so the person approving sees it. Run for real on
 2026-12-03 with Mistral Large 4 on the three examples, then from Mistral Vibe through
 `propose_action` (76 s, recorded and waiting for a human).
+
+## Your own data
+
+Copy `sources.example.toml` to `sources.toml` (git-ignored), describe each series (a file from the
+kit, or a read-only ClickHouse Cloud query), and check it:
+
+```bash
+uv run python -m aot sources     # what was read, how many steps, or the exact error
+```
+
+Each source becomes one series of `aot.raw` before the server locks the database read-only, so
+trends, forecasts, the critic and proposals work on it by name. French CSV files (`;`, decimal comma,
+`dd/mm/yyyy`) are recognised, and ambiguous dates are asked about instead of guessed. Cloud queries are
+sent with `readonly = 1`: on 2026-12-03 ClickHouse Cloud refused `CREATE TABLE` and refused to lift the
+setting. Checked the same evening with Mistral Vibe on a made-up French bakery file: trend, best day and
+a proposal for the next 7 days, in 2 min 58 s.
 
 ## What was not run / known limits
 

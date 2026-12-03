@@ -61,6 +61,7 @@ from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
 from aot import critic as C  # noqa: E402
 from aot import decision as D  # noqa: E402
+from aot import sources as S  # noqa: E402
 from aot import forecast as F  # noqa: E402
 from aot import tracing as TR  # noqa: E402
 from aot import trends as T  # noqa: E402
@@ -84,6 +85,7 @@ Example: SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE serie
 
 server = MCPServer("timestral", instructions=INSTRUCTIONS)
 _store: Store | None = None
+_source_report: list[dict] = []
 
 # Every tool call is traced in Langfuse (hackathon rule 3), whatever the client: one Langfuse
 # session per server process, so the calls of one Vibe session are grouped together.
@@ -199,6 +201,9 @@ def store() -> Store:
         s = Store()  # in memory
         for name in SERIES:
             s.load_series(name)
+        # The team's own data (sources.toml), before the read-only lock. A failing source is reported
+        # by list_series, never fatal.
+        _source_report.extend(S.load(s))
         # From here on the session is read-only, and a query cannot lift it (checked 03/12):
         # no INSERT, no file()/url() reads of the disk or the network.
         # Size and time limits, set before the lock so a query cannot raise them.
@@ -254,6 +259,7 @@ def list_series() -> dict:
     )
     return {
         "table": "aot.raw (series String, ts DateTime64 UTC, value Float64)",
+        "team_sources": [{k: v for k, v in r.items() if k in ("name", "step", "agg", "steps", "error")} for r in _source_report],
         "how_to_use": "pass a series name alone to trends, forecast, check_answer or propose_action",
         "hourly_query": "SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw "
         "WHERE series = '<name>' GROUP BY t ORDER BY t",

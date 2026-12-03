@@ -62,6 +62,23 @@ def _window(index: pd.DatetimeIndex, n: int) -> dict:
     return {"from": index[-n].isoformat(), "to": index[-1].isoformat(), "points": int(n)}
 
 
+def _moment(t: pd.Timestamp, position: int, daily: bool, weekly: bool):
+    """Where a peak falls in its cycle: "18:00 UTC" in a day, "Saturday" in a week, else a position."""
+    if daily:
+        return t.strftime("%H:%M %Z")
+    return t.strftime("%A") if weekly else int(position)
+
+
+def default_period(step: pd.Timedelta, n: int) -> int:
+    """The natural cycle for a step: a day below one day, a week for daily data, a year for weekly
+    data if two years are there, else four weeks."""
+    if step < pd.Timedelta(days=1):
+        return int(round(pd.Timedelta(days=1) / step))
+    if step < pd.Timedelta(days=7):
+        return int(round(pd.Timedelta(days=7) / step))
+    return 52 if n >= 104 else 4
+
+
 def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int | None = None, top_anomalies: int = 5) -> dict:
     """Level, slopes, week over week change, seasonality and anomalies of one series.
 
@@ -79,8 +96,10 @@ def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int | None = No
     # The cycle defaults to one day, whatever the step. Until 03/12 it was 24 points, which on
     # quarter-hourly data is a 6-hour cycle: Vibe got a "peak at 00:15 UTC" that meant nothing.
     if period is None:
-        period = int(round(points_per_day))
-    daily = abs(period * step - pd.Timedelta(days=1)) < pd.Timedelta(seconds=1)
+        period = default_period(step, len(values))
+    cycle = period * step
+    daily = abs(cycle - pd.Timedelta(days=1)) < pd.Timedelta(seconds=1)
+    weekly = abs(cycle - pd.Timedelta(days=7)) < pd.Timedelta(seconds=1) and step >= pd.Timedelta(days=1)
 
     missing = np.isnan(values)
     filled = pd.Series(values).interpolate(limit_direction="both").to_numpy()
@@ -101,7 +120,7 @@ def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int | None = No
     slopes = {}
     for days in (7, 28):
         n = int(round(days * points_per_day))
-        if n <= len(trend):
+        if 3 <= n <= len(trend):  # a slope needs at least three points (weekly data has one per week)
             per_day = _slope_per_day(trend[-n:], points_per_day)
             level = float(np.mean(trend[-n:]))
             slopes[f"{days}d"] = {
@@ -136,8 +155,8 @@ def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int | None = No
         "strength": round(float(strength), 3),
         "amplitude": round(float(profile.max() - profile.min()), 3),
         # Times carry their zone: "18:00 UTC" is 19:00 in Paris in winter, and a model must not drop that.
-        "peak_at": first_at[peak_pos].strftime("%H:%M %Z") if daily else int(peak_pos),
-        "trough_at": first_at[trough_pos].strftime("%H:%M %Z") if daily else int(trough_pos),
+        "peak_at": _moment(first_at[peak_pos], peak_pos, daily, weekly),
+        "trough_at": _moment(first_at[trough_pos], trough_pos, daily, weekly),
         "computed_on": _window(index, profile_n),
     }
 

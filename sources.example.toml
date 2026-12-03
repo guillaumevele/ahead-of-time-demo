@@ -1,0 +1,23 @@
+# Copier en sources.toml (ignoré par git), remplir avec les données de l'équipe, puis vérifier :
+#   uv run python -m aot sources
+# Détail de chaque champ : aot/sources.py
+
+# Un fichier du kit (csv, tsv, parquet, json, jsonl ; .gz accepté)
+[[source]]
+name = "ventes"
+file = "data/kit/ventes.csv"
+time = "date"
+value = "quantite"
+step = "day"
+agg = "sum"
+tz = "Europe/Paris"
+empty = "zero"
+
+# Une requête en lecture seule sur ClickHouse Cloud
+[[source]]
+name = "demande"
+cloud_sql = "SELECT ts, qty FROM kit.demand"
+time = "ts"
+value = "qty"
+step = "hour"
+agg = "sum"
