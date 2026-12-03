@@ -62,7 +62,7 @@ def _window(index: pd.DatetimeIndex, n: int) -> dict:
     return {"from": index[-n].isoformat(), "to": index[-1].isoformat(), "points": int(n)}
 
 
-def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int = 24, top_anomalies: int = 5) -> dict:
+def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int | None = None, top_anomalies: int = 5) -> dict:
     """Level, slopes, week over week change, seasonality and anomalies of one series.
 
     `index` must be regular (one step). Missing values are interpolated for the
@@ -76,6 +76,11 @@ def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int = 24, top_a
     if pd.isna(step) or step <= pd.Timedelta(0):
         raise ValueError("index must be increasing")
     points_per_day = pd.Timedelta(days=1) / step
+    # The cycle defaults to one day, whatever the step. Before 04/12 it was 24 points, which on
+    # quarter-hourly data is a 6-hour cycle: Vibe got a "peak at 00:15 UTC" that meant nothing.
+    if period is None:
+        period = int(round(points_per_day))
+    daily = abs(period * step - pd.Timedelta(days=1)) < pd.Timedelta(seconds=1)
 
     missing = np.isnan(values)
     filled = pd.Series(values).interpolate(limit_direction="both").to_numpy()
@@ -87,6 +92,7 @@ def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int = 24, top_a
         "missing_points": int(missing.sum()),
         "step": str(step),
         "period_points": int(period),
+        "period": str(period * step),
         "last_value": None if missing[-1] else round(float(values[-1]), 3),
         "last_time": index[-1].isoformat(),
     }
@@ -130,8 +136,8 @@ def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int = 24, top_a
         "strength": round(float(strength), 3),
         "amplitude": round(float(profile.max() - profile.min()), 3),
         # Times carry their zone: "18:00 UTC" is 19:00 in Paris in winter, and a model must not drop that.
-        "peak_at": first_at[peak_pos].strftime("%H:%M %Z") if period == 24 else int(peak_pos),
-        "trough_at": first_at[trough_pos].strftime("%H:%M %Z") if period == 24 else int(trough_pos),
+        "peak_at": first_at[peak_pos].strftime("%H:%M %Z") if daily else int(peak_pos),
+        "trough_at": first_at[trough_pos].strftime("%H:%M %Z") if daily else int(trough_pos),
         "computed_on": _window(index, profile_n),
     }
 

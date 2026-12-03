@@ -22,11 +22,32 @@ import sys
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the school wifi must not block a forecast
 
+
+def _load_key_file() -> None:
+    """MCP clients such as Vibe do not pass their own API key to a stdio server, and a key
+    must not be written into a client config. AOT_ENV_FILE points at a dotenv file; only
+    MISTRAL_API_KEY is read from it, and only if it is not already set."""
+    path = os.environ.get("AOT_ENV_FILE")
+    if not path or os.environ.get("MISTRAL_API_KEY"):
+        return
+    try:
+        for line in open(os.path.expanduser(path), encoding="utf-8"):
+            k, sep, v = line.strip().partition("=")
+            if sep and k.strip() == "MISTRAL_API_KEY" and v.strip():
+                os.environ["MISTRAL_API_KEY"] = v.strip().strip("'\"")
+                return
+    except OSError:
+        pass  # the critic then runs its code checks only, and says so
+
+
+_load_key_file()
+
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
+from aot import critic as C  # noqa: E402
 from aot import forecast as F  # noqa: E402
 from aot import trends as T  # noqa: E402
 from aot.store import SERIES, Store  # noqa: E402
@@ -46,11 +67,13 @@ _FORBIDDEN = re.compile(
 
 INSTRUCTIONS = """\
 Tools for forecasting and trend analysis on hourly series stored in ClickHouse.
+Before answering, pass your answer to check_answer with the same SQL, and fix what it flags.
 Every number comes from code: quote them, do not recompute them. Always say the
 window a figure was computed on. A forecast is a range (q10 to q90), not a single
 number, and it must be compared with the seasonal-naive baseline it returns.
 SQL must be a single SELECT returning two columns in order: time, value.
-Example: SELECT ts, value FROM aot.raw WHERE series = 'fr_load' ORDER BY ts
+Raw readings may be every 15 minutes: aggregate to hours, as in list_series().hourly_query.
+Example: SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE series = 'fr_load' GROUP BY t ORDER BY t
 """
 
 server = MCPServer("timestral", instructions=INSTRUCTIONS)
@@ -132,13 +155,13 @@ def list_series() -> dict:
 
 
 @server.tool()
-def trends(sql: str, period: int = 24, top_anomalies: int = 5) -> dict:
+def trends(sql: str, period: int | None = None, top_anomalies: int = 5) -> dict:
     """Trend analysis of one series, computed in ClickHouse (STL decomposition, Tukey outliers).
 
     Returns: slopes of the trend over 7 and 28 days, week over week change,
     strength and peak/trough of the cycle, and the anomalies (on the residual,
     so the normal daily peak is never flagged). Each figure has its window.
-    `period` is the cycle length in points: 24 for a daily cycle in hourly data.
+    `period` is the cycle length in points; by default one day, whatever the step of the data.
     """
     try:
         index, values = _hourly(sql)
@@ -148,11 +171,12 @@ def trends(sql: str, period: int = 24, top_anomalies: int = 5) -> dict:
 
 
 @server.tool()
-def forecast(sql: str, horizon: int = 24, season: int = 168) -> dict:
+def forecast(sql: str, horizon: int = 24, season: int | None = None) -> dict:
     """Timestral forecast of the next `horizon` steps, with its range and a baseline to beat.
 
     Returns for each future step: q10, q50 (median) and q90, plus the seasonal-naive
-    baseline (same position `season` steps earlier; 168 = same hour last week).
+    baseline (same position `season` steps earlier; by default one week, whatever the step).
+    `horizon` is in steps of the data: 24 steps of an hour, or of a quarter hour.
     """
     if not 1 <= horizon <= MAX_HORIZON:
         raise ToolError(f"horizon must be between 1 and {MAX_HORIZON}")
@@ -163,6 +187,8 @@ def forecast(sql: str, horizon: int = 24, season: int = 168) -> dict:
     fc = F.timestral_forecast(values, horizon)
     step = index[1] - index[0]
     future = pd.date_range(index[-1] + step, periods=horizon, freq=step)
+    if season is None:
+        season = int(round(pd.Timedelta(weeks=1) / step))
     naive = F.seasonal_naive(values, horizon, season)
     rnd = lambda a: [None if np.isnan(x) else round(float(x), 3) for x in a]  # noqa: E731
     return {
@@ -176,6 +202,25 @@ def forecast(sql: str, horizon: int = 24, season: int = 168) -> dict:
         "baseline_seasonal_naive": rnd(naive),
         "baseline_season": int(season),
     }
+
+
+@server.tool()
+def check_answer(answer: str, sql: str, period: int | None = None) -> dict:
+    """The critic: checks a written answer against the trend result of the same SQL.
+
+    Call it on your own answer before giving it. The server recomputes the trends
+    from `sql` itself (it never trusts figures passed in), then:
+    - every number, hour and date of the answer must exist in that result;
+    - a figure must not be mislabelled (an anomaly is not the peak, a trough is not a peak);
+    - if MISTRAL_API_KEY is set, Mistral adds notes on meaning; the code verdict stands anyway.
+    Returns ok, the figures with the field each comes from, unmatched figures and mislabels.
+    """
+    try:
+        index, values = _hourly(sql)
+        result = T.analyse(index, values, period=period)
+    except Exception as exc:
+        raise _refusal(exc) from exc
+    return C.review(answer, result)
 
 
 def main() -> int:

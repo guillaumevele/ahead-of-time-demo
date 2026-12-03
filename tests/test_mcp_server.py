@@ -43,6 +43,7 @@ def test_tools_over_stdio():
         _session_calls,
         {
             "series": ("list_series", {}),
+            "check": ("check_answer", {"answer": "Le pic horaire atteint 61 760 MW le 13 novembre à 07h00 UTC.", "sql": LOAD}),
             "trends": ("trends", {"sql": LOAD}),
             "forecast": ("forecast", {"sql": LOAD, "horizon": 24}),
             "write": ("trends", {"sql": "INSERT INTO aot.raw VALUES ('x', now(), 1)"}),
@@ -52,7 +53,9 @@ def test_tools_over_stdio():
             "huge_grid": ("trends", {"sql": "SELECT toDateTime('2020-01-01') + number * 60 + (number = 100) * 31536000, number FROM numbers(101)"}),
         },
     )
-    assert out["tools"] == ["forecast", "list_series", "trends"]
+    assert out["tools"] == ["check_answer", "forecast", "list_series", "trends"]
+    ck = _payload(out["check"])
+    assert ck["ok"] is False and ck["unmatched"] == [] and ck["mislabels"]
 
     names = [s["name"] for s in _payload(out["series"])["series"]]
     assert names == ["fr_load", "paris_bike"]
