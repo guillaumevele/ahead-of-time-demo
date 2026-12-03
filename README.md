@@ -179,7 +179,7 @@ heavily loaded by unrelated work at the time, and say nothing about the stack.
 
 ## MCP server: forecasts and trends as agent tools
 
-Prepared on 2026-12-03 and 04, before the event. `aot/mcp_server.py` exposes four tools to any
+Prepared on 2026-12-03, before the event. `aot/mcp_server.py` exposes four tools to any
 MCP client (Mistral Vibe, LibreChat, Claude Code):
 
 | tool | what it returns |
@@ -205,7 +205,7 @@ claude mcp add timestral -- uv run --directory "$PWD" python -m aot.mcp_server
 
 `tests/test_trends.py` checks the figures on synthetic series with a known answer (a ramp, a
 daily peak at a set hour, an injected spike, quarter-hourly data); `tests/test_critic.py` starts
-from Vibe's real answer of 2026-12-04 ("Le pic horaire atteint 61 760 MW", an anomaly called the
+from Vibe's real answer of 2026-12-03 ("Le pic horaire atteint 61 760 MW", an anomaly called the
 peak); `tests/test_mcp_server.py` starts the server and calls it through the stdio protocol.
 The critic is advice the agent chooses to follow: only a pipeline that applies `check_answer` to
 the final text makes it a guarantee, as for the human approval. Not tested: a LibreChat instance, and ClickHouse Cloud as a

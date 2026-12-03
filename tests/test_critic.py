@@ -1,4 +1,4 @@
-"""The critic, on the real answer Vibe gave on 2026-12-04 and on the real trend result."""
+"""The critic, on the real answer Vibe gave on 2026-12-03 and on the real trend result."""
 
 import json
 
@@ -7,7 +7,7 @@ import pytest
 from aot import critic, trends
 from aot.store import Store
 
-# Verbatim answer of Vibe 3.2.1 (mistral-medium-3.5), 2026-12-04, asked for the trend of fr_load.
+# Verbatim answer of Vibe 3.2.1 (mistral-medium-3.5), 2026-12-03, asked for the trend of fr_load.
 VIBE_ANSWER = (
     "La consommation française recule de **52,6 MW par jour** sur 7 jours (12–18 novembre 2026) "
     "et progresse de **230,2 MW par jour** sur 28 jours (22 octobre–18 novembre 2026).\n"

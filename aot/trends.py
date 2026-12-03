@@ -76,7 +76,7 @@ def analyse(index: pd.DatetimeIndex, values: np.ndarray, period: int | None = No
     if pd.isna(step) or step <= pd.Timedelta(0):
         raise ValueError("index must be increasing")
     points_per_day = pd.Timedelta(days=1) / step
-    # The cycle defaults to one day, whatever the step. Before 04/12 it was 24 points, which on
+    # The cycle defaults to one day, whatever the step. Until 03/12 it was 24 points, which on
     # quarter-hourly data is a 6-hour cycle: Vibe got a "peak at 00:15 UTC" that meant nothing.
     if period is None:
         period = int(round(points_per_day))

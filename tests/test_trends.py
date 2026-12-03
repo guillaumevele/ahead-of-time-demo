@@ -77,7 +77,7 @@ def test_too_short_series_is_refused():
 
 
 def test_quarter_hourly_data_keeps_a_daily_cycle():
-    # Regression of 04/12: on 15-minute data the cycle was 24 points (6 hours) and the peak hour meant nothing.
+    # Regression of 03/12: on 15-minute data the cycle was 24 points (6 hours) and the peak hour meant nothing.
     index = pd.date_range("2026-10-01", periods=4 * 24 * 21, freq="15min", tz="UTC")
     t = np.arange(len(index)) / 4  # hours
     y = 1000 + 100 * np.cos(2 * np.pi * (t - 18) / 24)

@@ -12,7 +12,7 @@ Two layers, like the rest of the project:
 The critic never trusts numbers handed over by the agent: the MCP tool
 recomputes the tool result from the SQL itself.
 
-Seen on 2026-12-04 with Vibe (mistral-medium-3.5): "Le pic horaire atteint 61 760 MW
+Seen on 2026-12-03 with Vibe (mistral-medium-3.5): "Le pic horaire atteint 61 760 MW
 le 13 novembre à 07h00 UTC". The figure is exact, but it is an anomaly, not the
 peak. That sentence is the first test case.
 """
