@@ -13,5 +13,9 @@ Tu construis le projet Ahead of Time. Réponses en français, code et commits en
 - Les chiffres des réponses viennent des outils timestral_*, vérifiés par timestral_check_answer.
 """
 
+# process.* et surgical_patch lancent des commandes ou modifient des fichiers sans passer par la
+# demande d'accord du shell : retirés (signalé par une revue de sécurité automatique le 03/12).
+disabled_tools = ["process*", "surgical_patch", "vibe_fim*"]
+
 [tools.bash]
 permission = "ask"

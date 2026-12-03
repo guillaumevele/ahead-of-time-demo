@@ -7,7 +7,7 @@ description = "Prévoit, analyse les tendances et propose une action, sans shell
 active_model = "mistral-medium-3.5"
 # Liste blanche : seuls ces outils existent pour lui. Le 03/12, avec une simple liste noire, il gardait
 # process.start, process.write et surgical_patch, qui lancent des commandes ou modifient des fichiers.
-enabled_tools = ["timestral_*", "read_file", "todo"]
+enabled_tools = ["timestral_*", "todo"]  # pas de read_file : les outils timestral donnent toutes les données, et un fichier peut contenir un secret
 disabled_tools = ["bash", "edit", "write_file", "process*", "surgical_patch", "vibe_fim*"]
 instructions = """
 Tu es l'opérateur du projet Ahead of Time. Tu réponds en français, sobrement, sans emoji.

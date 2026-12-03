@@ -16,28 +16,35 @@ Nothing is ever written to stdout outside the MCP protocol.
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import re
 import sys
+import uuid
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the school wifi must not block a forecast
 
 
-def _load_key_file() -> None:
-    """MCP clients such as Vibe do not pass their own API key to a stdio server, and a key
-    must not be written into a client config. AOT_ENV_FILE points at a dotenv file; only
-    MISTRAL_API_KEY is read from it, and only if it is not already set."""
-    path = os.environ.get("AOT_ENV_FILE")
-    if not path or os.environ.get("MISTRAL_API_KEY"):
+def _read_keys(path_var: str, keys: tuple[str, ...]) -> None:
+    """Read only `keys` from the dotenv file named by the env var `path_var`, never overriding
+    a variable already set. MCP clients such as Vibe do not pass their own secrets to a stdio
+    server, and a secret must not be written into a client config."""
+    path = os.environ.get(path_var)
+    if not path:
         return
     try:
         for line in open(os.path.expanduser(path), encoding="utf-8"):
-            k, sep, v = line.strip().partition("=")
-            if sep and k.strip() == "MISTRAL_API_KEY" and v.strip():
-                os.environ["MISTRAL_API_KEY"] = v.strip().strip("'\"")
-                return
+            k, sep, v = line.strip().removeprefix("export ").partition("=")
+            k = k.strip()
+            if sep and k in keys and v.strip() and not os.environ.get(k):
+                os.environ[k] = v.strip().strip("'\"")
     except OSError:
-        pass  # the critic then runs its code checks only, and says so
+        pass  # the feature that needs the key then says it is off
+
+
+def _load_key_file() -> None:
+    _read_keys("AOT_ENV_FILE", ("MISTRAL_API_KEY",))  # the critic's model review
+    _read_keys("AOT_LANGFUSE_FILE", ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_HOST"))  # tracing
 
 
 _load_key_file()
@@ -49,6 +56,7 @@ from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
 from aot import critic as C  # noqa: E402
 from aot import forecast as F  # noqa: E402
+from aot import tracing as TR  # noqa: E402
 from aot import trends as T  # noqa: E402
 from aot.store import SERIES, Store  # noqa: E402
 
@@ -79,6 +87,71 @@ Example: SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE serie
 
 server = MCPServer("timestral", instructions=INSTRUCTIONS)
 _store: Store | None = None
+
+# Every tool call is traced in Langfuse (hackathon rule 3), whatever the client: one Langfuse
+# session per server process, so the calls of one Vibe session are grouped together.
+# Vibe 3.2.1's own OpenTelemetry export sent nothing to Langfuse when tried on 03/12.
+SESSION_ID = os.environ.get("AOT_SESSION_ID") or f"mcp-{uuid.uuid4().hex[:12]}"
+_tracer: TR.Tracer | None = None
+
+
+def tracer() -> TR.Tracer:
+    global _tracer
+    if _tracer is None:
+        _tracer = TR.from_env()
+    return _tracer
+
+
+def _summary(name: str, out) -> dict:
+    """What the trace keeps of a result: enough to audit the run, not the whole series."""
+    if not isinstance(out, dict):
+        return {"type": type(out).__name__}
+    if name == "trends":
+        return {k: out.get(k) for k in ("points", "period", "trend_slope", "week_over_week", "seasonality")} | {
+            "anomalies": out.get("anomalies", {}).get("count")
+        }
+    if name == "forecast":
+        return {k: out.get(k) for k in ("model", "context", "baseline_season")} | {
+            "steps": len(out.get("time", [])),
+            "first": {k: (out.get(k) or [None])[0] for k in ("time", "q10", "q50", "q90", "baseline_seasonal_naive")},
+        }
+    if name == "check_answer":
+        return {k: out.get(k) for k in ("ok", "unmatched", "mislabels", "model_notes")}
+    return out
+
+
+def traced(fn):
+    """Trace one tool call in Langfuse; a no-op when Langfuse keys are absent."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        t = tracer()
+        if not t.enabled:
+            return fn(*args, **kwargs)
+        import langfuse
+
+        try:
+            with langfuse.propagate_attributes(session_id=SESSION_ID, trace_name=f"mcp.{fn.__name__}", tags=["aot-mcp"]):
+                with t.observe("tool", f"mcp.{fn.__name__}", input=kwargs) as obs:
+                    try:
+                        out = fn(*args, **kwargs)
+                    except Exception as exc:
+                        obs.update(level="ERROR", status_message=str(exc).splitlines()[0][:300])
+                        raise
+                    obs.update(output=_summary(fn.__name__, out))
+                    if fn.__name__ == "check_answer":
+                        t.client.score_current_trace(
+                            name="critic_ok",
+                            value=1 if out.get("ok") else 0,
+                            data_type="BOOLEAN",
+                            comment=f"{len(out.get('unmatched', []))} figure(s) not found, "
+                            f"{len(out.get('mislabels', []))} mislabel(s)",
+                        )
+            return out
+        finally:
+            t.flush()
+
+    return wrapper
 
 
 def store() -> Store:
@@ -137,6 +210,7 @@ def _hourly(sql: str) -> tuple[pd.DatetimeIndex, np.ndarray]:
 
 
 @server.tool()
+@traced
 def list_series() -> dict:
     """Series available in aot.raw, with their range and number of readings."""
     df = store().session.query(
@@ -156,6 +230,7 @@ def list_series() -> dict:
 
 
 @server.tool()
+@traced
 def trends(sql: str, period: int | None = None, top_anomalies: int = 5) -> dict:
     """Trend analysis of one series, computed in ClickHouse (STL decomposition, Tukey outliers).
 
@@ -172,6 +247,7 @@ def trends(sql: str, period: int | None = None, top_anomalies: int = 5) -> dict:
 
 
 @server.tool()
+@traced
 def forecast(sql: str, horizon: int = 24, season: int | None = None) -> dict:
     """Timestral forecast of the next `horizon` steps, with its range and a baseline to beat.
 
@@ -208,6 +284,7 @@ def forecast(sql: str, horizon: int = 24, season: int | None = None) -> dict:
 
 
 @server.tool()
+@traced
 def check_answer(answer: str, sql: str, period: int | None = None) -> dict:
     """The critic: checks a written answer about trends against the trend result of the same SQL.
 
