@@ -5,7 +5,7 @@ the one for its own subject on the day:
 
     name = "croissants-demain"            # slug, used as the action name
     question = "How many croissants to bake for tomorrow morning?"
-    series_sql = "SELECT t, v FROM ..."    # one regular series: time, value
+    series_sql = "paris_bike"             # a series name, or "SELECT t, v FROM ..." (time, value)
     horizon = 24                           # steps to forecast
     unit = "croissants"
     kind = "quantity"                      # "quantity" | "window" | "threshold"
@@ -43,7 +43,7 @@ import numpy as np
 import pandas as pd
 
 from . import forecast as F
-from .store import Store
+from .store import Store, check_select, regular_series, series_sql
 from .tracing import Tracer, require
 
 KINDS = ("quantity", "window", "threshold")
@@ -107,19 +107,11 @@ def validate_spec(spec: dict) -> dict:
 
 
 def series(store: Store, sql: str) -> pd.Series:
-    """Run the spec's SELECT and return a regular series (gaps as NaN)."""
-    if not sql.strip().lower().startswith(("select", "with")):
-        raise ValueError("series_sql must be a single SELECT")
-    df = store.session.query(sql.strip().rstrip(";"), "DataFrame")
-    if df.shape[1] < 2 or len(df) < 2:
-        raise ValueError("series_sql must return at least two rows of (time, value)")
-    s = pd.Series(
-        pd.to_numeric(df.iloc[:, 1], errors="coerce").to_numpy(dtype=float),
-        index=pd.DatetimeIndex(pd.to_datetime(df.iloc[:, 0], utc=True)),
-    ).sort_index()
-    s = s[~s.index.duplicated(keep="last")]
-    step = pd.Series(s.index).diff().dropna().median()
-    return s.reindex(pd.date_range(s.index[0], s.index[-1], freq=step))
+    """The spec's series, by name or by one read-only SELECT (same checks as the MCP server)."""
+    df = store.session.query(check_select(series_sql(sql)), "DataFrame")
+    if df.shape[1] < 2:
+        raise ValueError("series_sql must return two columns: time, value")
+    return regular_series(df.iloc[:, 0], df.iloc[:, 1])
 
 
 def forecast_table(y: pd.Series, horizon: int, levels=(0.1, 0.5, 0.9), extra_level: float | None = None) -> pd.DataFrame:
@@ -269,15 +261,17 @@ def default_llm(messages: list[dict]) -> str:
     return mistral_review(messages)
 
 
-def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, allow_untraced: bool = False) -> dict:
-    """One agent run for any decision. Writes a proposal; never executes it."""
+def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, allow_untraced: bool = False,
+            y: pd.Series | None = None) -> dict:
+    """One agent run for any decision. Writes a proposal; never executes it. `y` is the series when the
+    caller already read it (the MCP server does); otherwise the spec's SQL runs on this store."""
     spec = validate_spec(dict(spec))
     require(tracer, allow_untraced)
     llm = llm or default_llm
     action_id = uuid.uuid4().hex[:8]
     with tracer.observe("agent", f"decide:{spec['name']}", input={"action_id": action_id, "spec": spec}) as root:
         with tracer.observe("tool", "clickhouse.series", input={"sql": spec["series_sql"]}) as obs:
-            y = series(store, spec["series_sql"])
+            y = series(store, spec["series_sql"]) if y is None else y
             obs.update(output={"points": len(y), "last": str(y.index[-1])})
         extra = critical_level(spec) if spec["kind"] == "quantity" else spec.get("level") if spec["kind"] == "threshold" else None
         with tracer.observe("tool", "timestral.forecast", input={"model": F.MODEL_ID, "horizon": spec["horizon"]}) as obs:

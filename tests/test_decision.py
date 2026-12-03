@@ -145,3 +145,8 @@ def test_example_specs_are_valid():
 def test_action_template_is_plain_text_replacement(store, stub_timestral):
     r = run(store, QUANTITY | {"action": "prepare {value} {value.__class__} {nope}"}, answering(value=5))
     assert r["dry_run"] == "DRY RUN - would prepare 5 {value.__class__} {nope}. Nothing was sent."
+
+
+def test_series_can_be_named_instead_of_queried(store, stub_timestral):
+    r = run(store, QUANTITY | {"series_sql": "fr_load"}, answering(value=5))
+    assert r["status"] == "proposed"

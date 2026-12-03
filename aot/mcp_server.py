@@ -64,21 +64,9 @@ from aot import decision as D  # noqa: E402
 from aot import forecast as F  # noqa: E402
 from aot import tracing as TR  # noqa: E402
 from aot import trends as T  # noqa: E402
-from aot.store import ROOT, SERIES, Store  # noqa: E402
+from aot.store import MAX_POINTS, ROOT, SERIES, Store, check_select, regular_series, series_sql  # noqa: E402
 
 MAX_HORIZON = 168
-MAX_POINTS = 24 * 400
-_READ_ONLY = re.compile(r"^\s*(select|with)\b", re.IGNORECASE)
-# Second barrier behind the read-only session. Checked 03/12: with readonly = 1, file(), url(),
-# s3(), remote(), executable() and Python() are already refused; this list refuses them earlier,
-# with any other table function that reaches outside aot.raw, and the system tables.
-_FORBIDDEN = re.compile(
-    r"\b(file|url|s3|s3cluster|gcs|azureblobstorage|hdfs|remote|remotesecure|cluster|clusterallreplicas"
-    r"|executable|python|mysql|postgresql|mongodb|redis|sqlite|jdbc|odbc|input|merge|dictionary"
-    r"|iceberg|deltalake|hudi|urlcluster|filecluster)\s*\(|\bsystem\s*\.",
-    re.IGNORECASE,
-)
-
 INSTRUCTIONS = """\
 Tools for forecasting and trend analysis on hourly series stored in ClickHouse.
 Before giving an answer about trends, pass it to check_answer with the same SQL, and fix what it
@@ -88,7 +76,8 @@ in their own terminal. Never say an action is approved or done.
 Every number comes from code: quote them, do not recompute them. Always say the
 window a figure was computed on. A forecast is a range (q10 to q90), not a single
 number, and it must be compared with the seasonal-naive baseline it returns.
-SQL must be a single SELECT returning two columns in order: time, value.
+The `sql` argument accepts a series name alone, such as "fr_load" or "paris_bike" (hourly
+averages), or a single SELECT returning two columns in order: time, value.
 Raw readings may be every 15 minutes: aggregate to hours, as in list_series().hourly_query.
 Example: SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE series = 'fr_load' GROUP BY t ORDER BY t
 """
@@ -228,35 +217,30 @@ def store() -> Store:
 
 def _refusal(exc: Exception) -> ToolError:
     """A refusal the agent can read and act on. Only the first line: no stack, no paths."""
-    return ToolError(str(exc).strip().splitlines()[0][:300])
+    text = str(exc).strip().splitlines()[0][:300]
+    if "UNKNOWN_TABLE" in text or "Unknown table" in text or "fewer than two rows" in text:
+        text = (
+            f"{text[:160]} | Pass a series name alone (" + ", ".join(repr(n) for n in _series_names()) + "), or a SELECT "
+            "of two columns, time then value, from the only table: aot.raw (series, ts, value)."
+        )
+    return ToolError(text)
+
+
+def _series_names() -> list[str]:
+    try:
+        return list(store().session.query("SELECT DISTINCT series FROM aot.raw ORDER BY series", "DataFrame").series)
+    except Exception:
+        return list(SERIES)
 
 
 def _hourly(sql: str) -> tuple[pd.DatetimeIndex, np.ndarray]:
-    """Run one read-only SELECT and return a regular series (gaps as NaN)."""
-    if not _READ_ONLY.match(sql) or ";" in sql.strip().rstrip(";"):
-        raise ValueError("only a single SELECT (or WITH ... SELECT) is allowed")
-    if _FORBIDDEN.search(sql):
-        raise ValueError("this query reads outside aot.raw; only aot.raw can be queried")
-    # The real guard is the read-only session (see store()); these checks give a clear message.
-    df = store().session.query(sql.strip().rstrip(";"), "DataFrame")
+    """A series by name, or one read-only SELECT; returned as a regular series (gaps as NaN)."""
+    text = check_select(series_sql(sql))  # refused before any database is opened
+    df = store().session.query(text, "DataFrame")
     if df.shape[1] < 2:
         raise ValueError("the query must return two columns: time, value")
-    t = pd.to_datetime(df.iloc[:, 0], utc=True)
-    v = pd.to_numeric(df.iloc[:, 1], errors="coerce").to_numpy(dtype=float)
-    if len(t) < 2:
-        raise ValueError("the query returned fewer than two rows")
-    if len(t) > MAX_POINTS:
-        raise ValueError(f"too many points ({len(t)}); aggregate or filter to at most {MAX_POINTS}")
-    s = pd.Series(v, index=pd.DatetimeIndex(t)).sort_index()
-    s = s[~s.index.duplicated(keep="last")]
-    step = pd.Series(s.index).diff().dropna().median()
-    if pd.isna(step) or step < pd.Timedelta(minutes=1):
-        raise ValueError("the time step must be at least one minute")
-    span = int((s.index[-1] - s.index[0]) / step) + 1  # size of the regular grid, before building it
-    if span > MAX_POINTS:
-        raise ValueError(f"the regular grid would have {span} points; at most {MAX_POINTS}")
-    s = s.reindex(pd.date_range(s.index[0], s.index[-1], freq=step))
-    return s.index, s.to_numpy(dtype=float)
+    y = regular_series(df.iloc[:, 0], df.iloc[:, 1])
+    return y.index, y.to_numpy(dtype=float)
 
 
 @server.tool()
@@ -270,6 +254,7 @@ def list_series() -> dict:
     )
     return {
         "table": "aot.raw (series String, ts DateTime64 UTC, value Float64)",
+        "how_to_use": "pass a series name alone to trends, forecast, check_answer or propose_action",
         "hourly_query": "SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw "
         "WHERE series = '<name>' GROUP BY t ORDER BY t",
         "series": [
@@ -283,6 +268,8 @@ def list_series() -> dict:
 @traced
 def trends(sql: str, period: int | None = None, top_anomalies: int = 5) -> dict:
     """Trend analysis of one series, computed in ClickHouse (STL decomposition, Tukey outliers).
+
+    `sql`: a series name ("fr_load") or a SELECT of (time, value) from aot.raw.
 
     Returns: slopes of the trend over 7 and 28 days, week over week change,
     strength and peak/trough of the cycle, and the anomalies (on the residual,
@@ -300,6 +287,8 @@ def trends(sql: str, period: int | None = None, top_anomalies: int = 5) -> dict:
 @traced
 def forecast(sql: str, horizon: int = 24, season: int | None = None) -> dict:
     """Timestral forecast of the next `horizon` steps, with its range and a baseline to beat.
+
+    `sql`: a series name ("paris_bike") or a SELECT of (time, value) from aot.raw.
 
     Returns for each future step: q10, q50 (median) and q90, plus the seasonal-naive
     baseline (same position `season` steps earlier; by default one week, whatever the step).
@@ -370,7 +359,7 @@ def propose_action(spec: dict) -> dict:
     """Propose ONE decision from a forecast, for a human to approve. Executes nothing.
 
     `spec` describes the decision (see aot/decision.py and specs/*.toml):
-    name, question, series_sql (SELECT time, value from aot.raw), horizon (steps), unit,
+    name, question, series_sql (a series name like "paris_bike", or a SELECT of time, value from aot.raw), horizon (steps), unit,
     action (dry-run text with {value}, {start}, {end} or {act}), kind, and
     - kind "quantity": cost_under, cost_over, aggregate ("sum" or "max")
     - kind "window": duration, objective ("min" or "max")
@@ -380,13 +369,16 @@ def propose_action(spec: dict) -> dict:
     """
     try:
         spec = D.validate_spec(dict(spec))
-        _hourly(spec["series_sql"])  # the same read-only checks as trends and forecast, before the subprocess
+        index, values = _hourly(spec["series_sql"])
     except Exception as exc:
         raise _refusal(exc) from exc
+    # The subprocess gets the points, never the agent's SQL: it runs on the database that also holds
+    # the approval log, outside this session's read-only lock.
+    points = {"time": [t.isoformat() for t in index], "value": [None if np.isnan(v) else float(v) for v in values]}
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
-        json.dump(spec, f, ensure_ascii=False)
+        json.dump({"spec": spec, "points": points}, f, ensure_ascii=False)
     try:
-        r = _aot("propose", "--spec", f.name)
+        r = _aot("propose", "--bundle", f.name)
     except subprocess.TimeoutExpired:
         raise ToolError("the proposal took more than 3 minutes; nothing was recorded") from None
     finally:

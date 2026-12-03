@@ -9,6 +9,7 @@ Two things live here:
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -27,6 +28,60 @@ GRID_START, GRID_END = "2026-09-01 00:00:00", "2026-11-19 00:00:00"  # UTC, end 
 DEFAULT_DB_PATH = ROOT / ".chdb"
 
 EVENTS = ("proposed", "invalid", "approved", "rejected", "executed_dry_run")
+
+
+MAX_POINTS = 24 * 400
+_SERIES_NAME = re.compile(r"[A-Za-z0-9_-]+")
+# Anything that reaches outside aot.raw, or that could lift the limits set around a query.
+_FORBIDDEN = re.compile(
+    r"\b(file|url|s3|s3cluster|gcs|azureblobstorage|hdfs|remote|remotesecure|cluster|clusterallreplicas"
+    r"|executable|python|mysql|postgresql|mongodb|redis|sqlite|jdbc|odbc|input|merge|dictionary"
+    r"|iceberg|deltalake|hudi|urlcluster|filecluster)\s*\(|\bsystem\s*\.|\baction_log\b"
+    r"|\b(settings|format|into|outfile)\b|--|/\*|#",
+    re.IGNORECASE,
+)
+
+
+def check_select(sql: str) -> str:
+    """One read-only SELECT over aot.raw, or ValueError with a readable reason."""
+    text = sql.strip().rstrip(";")
+    if not re.match(r"(select|with)\b", text, re.IGNORECASE) or ";" in text:
+        raise ValueError("only a single SELECT (or WITH ... SELECT) is allowed")
+    if _FORBIDDEN.search(text):
+        raise ValueError("this query reads outside aot.raw; only aot.raw can be queried")
+    return text
+
+
+def regular_series(times, values) -> pd.Series:
+    """Sort, drop duplicate times and put on a regular grid (gaps as NaN), sizes checked first."""
+    t = pd.DatetimeIndex(pd.to_datetime(times, utc=True))
+    if len(t) < 2:
+        raise ValueError("the query returned fewer than two rows")
+    if len(t) > MAX_POINTS:
+        raise ValueError(f"too many points ({len(t)}); aggregate or filter to at most {MAX_POINTS}")
+    s = pd.Series(pd.to_numeric(pd.Series(values), errors="coerce").to_numpy(dtype=float), index=t).sort_index()
+    s = s[~s.index.duplicated(keep="last")]
+    step = pd.Series(s.index).diff().dropna().median()
+    if pd.isna(step) or step < pd.Timedelta(minutes=1):
+        raise ValueError("the time step must be at least one minute")
+    span = int((s.index[-1] - s.index[0]) / step) + 1  # size of the regular grid, before building it
+    if span > MAX_POINTS:
+        raise ValueError(f"the regular grid would have {span} points; at most {MAX_POINTS}")
+    return s.reindex(pd.date_range(s.index[0], s.index[-1], freq=step))
+
+
+def series_sql(name_or_sql: str) -> str:
+    """Accept a series name ("paris_bike") as well as a SELECT of (time, value).
+
+    Agents guess `SELECT value FROM paris_bike`: on 2026-12-03 Vibe tried twelve variants and
+    gave up. A bare name now means "this series, hourly averages"."""
+    text = name_or_sql.strip().strip("`\"'")
+    if _SERIES_NAME.fullmatch(text):
+        return (
+            f"SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw "
+            f"WHERE series = '{text}' GROUP BY t ORDER BY t"
+        )
+    return name_or_sql
 
 
 class Store:

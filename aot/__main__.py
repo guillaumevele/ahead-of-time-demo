@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from . import agent, approval, tracing
 from . import decision as generic
-from .store import DEFAULT_DB_PATH, SERIES, Store
+from .store import DEFAULT_DB_PATH, SERIES, Store, regular_series
 
 
 def main() -> int:
@@ -18,6 +19,7 @@ def main() -> int:
     p.add_argument("--allow-untraced", action="store_true", help="run even if Langfuse is not configured")
     p.add_argument("--spec", help="a decision spec (TOML or JSON, see aot/decision.py and specs/); "
                    "without it, the original flexible-load agent runs")
+    p.add_argument("--bundle", help="JSON with a spec and the series points, written by the MCP server")
     r = sub.add_parser("review", help="human decision on a proposal (interactive terminal only)")
     r.add_argument("id")
     e = sub.add_parser("execute", help="dry-run an approved action")
@@ -29,7 +31,12 @@ def main() -> int:
     try:
         if args.cmd == "propose":
             try:
-                if args.spec:
+                if args.bundle:
+                    bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
+                    y = regular_series(bundle["points"]["time"], bundle["points"]["value"])
+                    result = generic.propose(store, bundle["spec"], tracing.from_env(),
+                                             allow_untraced=args.allow_untraced, y=y)
+                elif args.spec:
                     spec = generic.load_spec(args.spec)
                     for name in SERIES:
                         store.load_series(name)

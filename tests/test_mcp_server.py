@@ -44,6 +44,8 @@ def test_tools_over_stdio():
         {
             "series": ("list_series", {}),
             "season0": ("forecast", {"sql": LOAD, "horizon": 6, "season": 0}),
+            "by_name": ("trends", {"sql": "paris_bike"}),
+            "guess": ("trends", {"sql": "SELECT value FROM paris_bike"}),
             "check": ("check_answer", {"answer": "Le pic horaire atteint 61 760 MW le 13 novembre à 07h00 UTC.", "sql": LOAD}),
             "trends": ("trends", {"sql": LOAD}),
             "forecast": ("forecast", {"sql": LOAD, "horizon": 24}),
@@ -54,8 +56,14 @@ def test_tools_over_stdio():
             "huge_grid": ("trends", {"sql": "SELECT toDateTime('2020-01-01') + number * 60 + (number = 100) * 31536000, number FROM numbers(101)"}),
         },
     )
+    def message(key):
+        return " ".join(getattr(c, "text", "") for c in out[key].content)
+
     assert out["tools"] == ["check_answer", "forecast", "list_series", "propose_action", "trends"]
     assert out["season0"].is_error  # season 0 would loop forever in seasonal_naive
+    assert _payload(out["by_name"])["points"] > 1800  # a series name alone is enough
+    # Vibe's first guess on 2026-12-03: refused, with the way forward in the message
+    assert out["guess"].is_error and "series name alone" in message("guess") and "'paris_bike'" in message("guess")
     ck = _payload(out["check"])
     assert ck["ok"] is False and ck["unmatched"] == [] and ck["mislabels"]
 
@@ -74,9 +82,6 @@ def test_tools_over_stdio():
     # Writes and disk reads are refused (read-only session), and reported as errors.
     assert out["write"].is_error
     assert out["file"].is_error
-    def message(key):
-        return " ".join(getattr(c, "text", "") for c in out[key].content)
-
     assert out["system"].is_error and "only aot.raw" in message("system")
     assert out["too_many_rows"].is_error and "Limit for result exceeded" in message("too_many_rows")
     assert "only a single SELECT" in message("write")  # the agent is told why, in one line
@@ -168,10 +173,13 @@ def test_propose_action_runs_the_cli_and_returns_the_id(monkeypatch):
     monkeypatch.setattr(m, "_tracer", None)
     # No in-process chDB here: the server's store would stay open and leak its event log
     # into the Store of every later test in this process.
-    monkeypatch.setattr(m, "_hourly", lambda sql: None)
+    import numpy as np
+    import pandas as pd
+
+    monkeypatch.setattr(m, "_hourly", lambda sql: (pd.date_range("2026-01-01", periods=3, freq="h", tz="UTC"), np.array([1.0, np.nan, 3.0])))
     out = m.propose_action.__wrapped__(_spec())
     assert out["id"] == "abc12345" and "review abc12345" in out["next_step"]
-    assert calls[0][0] == "propose" and "--spec" in calls[0]
+    assert calls[0][0] == "propose" and "--bundle" in calls[0]  # points, never the SQL
 
 
 def test_propose_action_refuses_before_any_subprocess(monkeypatch):
