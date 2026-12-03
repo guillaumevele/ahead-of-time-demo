@@ -47,6 +47,9 @@ def test_tools_over_stdio():
             "forecast": ("forecast", {"sql": LOAD, "horizon": 24}),
             "write": ("trends", {"sql": "INSERT INTO aot.raw VALUES ('x', now(), 1)"}),
             "file": ("trends", {"sql": "SELECT now(), 1 FROM file('/etc/hosts', LineAsString)"}),
+            "system": ("trends", {"sql": "SELECT now(), count() FROM system.tables"}),
+            "too_many_rows": ("trends", {"sql": "SELECT toDateTime('2026-01-01') + number * 3600, number FROM numbers(20000)"}),
+            "huge_grid": ("trends", {"sql": "SELECT toDateTime('2020-01-01') + number * 60 + (number = 100) * 31536000, number FROM numbers(101)"}),
         },
     )
     assert out["tools"] == ["forecast", "list_series", "trends"]
@@ -66,3 +69,11 @@ def test_tools_over_stdio():
     # Writes and disk reads are refused (read-only session), and reported as errors.
     assert out["write"].is_error
     assert out["file"].is_error
+    def message(key):
+        return " ".join(getattr(c, "text", "") for c in out[key].content)
+
+    assert out["system"].is_error and "only aot.raw" in message("system")
+    assert out["too_many_rows"].is_error and "Limit for result exceeded" in message("too_many_rows")
+    assert "only a single SELECT" in message("write")  # the agent is told why, in one line
+    # 100 points a minute apart, then one a year later: the grid is refused before it is built
+    assert out["huge_grid"].is_error and "regular grid" in message("huge_grid")

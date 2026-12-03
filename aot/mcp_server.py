@@ -25,6 +25,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")  # the school wifi must not block a
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from mcp.server.mcpserver import MCPServer  # noqa: E402
+from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
 from aot import forecast as F  # noqa: E402
 from aot import trends as T  # noqa: E402
@@ -33,6 +34,15 @@ from aot.store import SERIES, Store  # noqa: E402
 MAX_HORIZON = 168
 MAX_POINTS = 24 * 400
 _READ_ONLY = re.compile(r"^\s*(select|with)\b", re.IGNORECASE)
+# Second barrier behind the read-only session. Checked 03/12: with readonly = 1, file(), url(),
+# s3(), remote(), executable() and Python() are already refused; this list refuses them earlier,
+# with any other table function that reaches outside aot.raw, and the system tables.
+_FORBIDDEN = re.compile(
+    r"\b(file|url|s3|s3cluster|gcs|azureblobstorage|hdfs|remote|remotesecure|cluster|clusterallreplicas"
+    r"|executable|python|mysql|postgresql|mongodb|redis|sqlite|jdbc|odbc|input|merge|dictionary"
+    r"|iceberg|deltalake|hudi|urlcluster|filecluster)\s*\(|\bsystem\s*\.",
+    re.IGNORECASE,
+)
 
 INSTRUCTIONS = """\
 Tools for forecasting and trend analysis on hourly series stored in ClickHouse.
@@ -55,17 +65,32 @@ def store() -> Store:
             s.load_series(name)
         # From here on the session is read-only, and a query cannot lift it (checked 03/12):
         # no INSERT, no file()/url() reads of the disk or the network.
+        # Size and time limits, set before the lock so a query cannot raise them.
+        for setting in (
+            f"max_result_rows = {MAX_POINTS + 1}",
+            "result_overflow_mode = 'throw'",
+            "max_execution_time = 30",
+            "max_memory_usage = 1000000000",
+        ):
+            s.session.query(f"SET {setting}")
         s.session.query("SET readonly = 1")
         T.use(s.session.query)
         _store = s
     return _store
 
 
+def _refusal(exc: Exception) -> ToolError:
+    """A refusal the agent can read and act on. Only the first line: no stack, no paths."""
+    return ToolError(str(exc).strip().splitlines()[0][:300])
+
+
 def _hourly(sql: str) -> tuple[pd.DatetimeIndex, np.ndarray]:
     """Run one read-only SELECT and return a regular series (gaps as NaN)."""
     if not _READ_ONLY.match(sql) or ";" in sql.strip().rstrip(";"):
         raise ValueError("only a single SELECT (or WITH ... SELECT) is allowed")
-    # The real guard is the read-only session (see store()); this check only gives a clear message.
+    if _FORBIDDEN.search(sql):
+        raise ValueError("this query reads outside aot.raw; only aot.raw can be queried")
+    # The real guard is the read-only session (see store()); these checks give a clear message.
     df = store().session.query(sql.strip().rstrip(";"), "DataFrame")
     if df.shape[1] < 2:
         raise ValueError("the query must return two columns: time, value")
@@ -78,6 +103,11 @@ def _hourly(sql: str) -> tuple[pd.DatetimeIndex, np.ndarray]:
     s = pd.Series(v, index=pd.DatetimeIndex(t)).sort_index()
     s = s[~s.index.duplicated(keep="last")]
     step = pd.Series(s.index).diff().dropna().median()
+    if pd.isna(step) or step < pd.Timedelta(minutes=1):
+        raise ValueError("the time step must be at least one minute")
+    span = int((s.index[-1] - s.index[0]) / step) + 1  # size of the regular grid, before building it
+    if span > MAX_POINTS:
+        raise ValueError(f"the regular grid would have {span} points; at most {MAX_POINTS}")
     s = s.reindex(pd.date_range(s.index[0], s.index[-1], freq=step))
     return s.index, s.to_numpy(dtype=float)
 
@@ -110,8 +140,11 @@ def trends(sql: str, period: int = 24, top_anomalies: int = 5) -> dict:
     so the normal daily peak is never flagged). Each figure has its window.
     `period` is the cycle length in points: 24 for a daily cycle in hourly data.
     """
-    index, values = _hourly(sql)
-    return T.analyse(index, values, period=period, top_anomalies=top_anomalies)
+    try:
+        index, values = _hourly(sql)
+        return T.analyse(index, values, period=period, top_anomalies=top_anomalies)
+    except Exception as exc:  # ValueError from the checks, ChdbError from ClickHouse
+        raise _refusal(exc) from exc
 
 
 @server.tool()
@@ -122,8 +155,11 @@ def forecast(sql: str, horizon: int = 24, season: int = 168) -> dict:
     baseline (same position `season` steps earlier; 168 = same hour last week).
     """
     if not 1 <= horizon <= MAX_HORIZON:
-        raise ValueError(f"horizon must be between 1 and {MAX_HORIZON}")
-    index, values = _hourly(sql)
+        raise ToolError(f"horizon must be between 1 and {MAX_HORIZON}")
+    try:
+        index, values = _hourly(sql)
+    except Exception as exc:
+        raise _refusal(exc) from exc
     fc = F.timestral_forecast(values, horizon)
     step = index[1] - index[0]
     future = pd.date_range(index[-1] + step, periods=horizon, freq=step)
@@ -154,6 +190,10 @@ def main() -> int:
         F._load_timestral()  # ~3.5 s, so the first call does not time out
     print("timestral MCP server ready", file=sys.stderr)
     if args.http:
+        # No authentication on the HTTP transport yet: refuse to listen beyond this machine.
+        if args.host not in ("127.0.0.1", "localhost", "::1"):
+            print("refused: --http without authentication listens on 127.0.0.1 only", file=sys.stderr)
+            return 2
         server.run("streamable-http", host=args.host, port=args.port)
     else:
         server.run("stdio")
