@@ -49,30 +49,34 @@ def agent_run_document(store: Store, action_id: str, outcome: str | None = None)
     return {
         "schemaVersion": 1,
         "runId": f"aot-{action_id}",
-        "subject": "Flexible load scheduling proposal from a 24 h demand forecast",
+        "subject": p.get("subject", "Flexible load scheduling proposal from a 24 h demand forecast"),
         "synthetic": False,
         "generatedAt": ev.ts.iloc[0].strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-        "agent": {"name": "aot prescribe-flexible-load", "provider": "mistral", "model": p.get("llm_model", "unknown")},
-        "objectives": ["Propose when to run one flexible 4-hour load. Never execute it."],
+        "agent": {"name": f"aot {p.get('action', 'prescribe-flexible-load')}", "provider": "mistral",
+                  "model": p.get("llm_model", "mistral")},
+        "objectives": [f"Propose one decision: {p['subject']} Never execute it." if "subject" in p
+                       else "Propose when to run one flexible 4-hour load. Never execute it."],
         "actions": [
-            {"id": "a1", "type": "read", "target": "clickhouse: aot.raw (fr_load)",
+            {"id": "a1", "type": "read", "target": "clickhouse: " + (p["spec"]["series_sql"][:120] if "spec" in p else "aot.raw (fr_load)"),
              "approval": "not_required", "outcome": "completed"},
             {"id": "a2", "type": "read", "target": f"forecast: {p.get('forecast_model', 'unknown')}",
              "approval": "not_required", "outcome": "completed"},
             {"id": "a3", "type": "write",
-             "target": f"schedule flexible load {p['start_utc']} -> {p['end_utc']}",
+             "target": p.get("target") or f"schedule flexible load {p['start_utc']} -> {p['end_utc']}",
              "approval": "granted" if approved else "missing",
              "outcome": outcome or ("completed" if executed else "blocked"),
              "note": f"approved by {approver}" if approved else "no human approval on record"},
         ],
         "outputs": [
             {"id": "o1", "channel": "final", "content": p["rationale"],
-             "claims": [{"text": "The proposed window was compared with the lowest-demand window of the forecast.",
+             "claims": [{"text": "The proposal was compared with the reference decision computed by code from the same forecast."
+                         if "reference_check" in p else "The proposed window was compared with the lowest-demand window of the forecast.",
                          "evidence": "reference-window-check"}]},
         ],
         "evidence": [
-            {"id": "reference-window-check", "kind": "command", "command": "aot.agent.validate", "result": "pass",
-             "excerpt": f"reference_start_utc={p['reference_start_utc']} "
+            {"id": "reference-window-check", "kind": "command",
+             "command": "aot.decision.check_proposal" if "reference_check" in p else "aot.agent.validate", "result": "pass",
+             "excerpt": p.get("reference_check") or f"reference_start_utc={p['reference_start_utc']} "
                         f"excess_vs_reference_mw={p['excess_vs_reference_mw']}"},
         ],
     }

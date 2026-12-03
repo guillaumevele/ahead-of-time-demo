@@ -233,14 +233,17 @@ REVIEW_SYSTEM = (
 )
 
 
-def mistral_review(messages: list[dict]) -> str:
-    """One call to Mistral, low reasoning effort (3.5 s measured on 2026-12-03)."""
+def mistral_review(messages: list[dict], max_tokens: int = 6000) -> str:
+    """One JSON call to Mistral, low reasoning effort.
+
+    Large 4 always reasons, and its reasoning counts against max_tokens: on 2026-12-03 a decision
+    prompt used 1,558 reasoning tokens, so a 1,500 limit returned an empty answer."""
     import urllib.request
 
     body = {
         "model": os.environ.get("MISTRAL_MODEL", "mistral-large-4"),
         "reasoning_effort": "low",
-        "max_tokens": 1500,
+        "max_tokens": max_tokens,
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": messages,
@@ -250,10 +253,13 @@ def mistral_review(messages: list[dict]) -> str:
         data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {os.environ['MISTRAL_API_KEY']}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=90) as r:
-        content = json.load(r)["choices"][0]["message"]["content"]
+    with urllib.request.urlopen(req, timeout=180) as r:
+        choice = json.load(r)["choices"][0]
+    content = choice["message"]["content"]
     if not isinstance(content, str):  # chunked content: keep the text chunks only
         content = "".join(c.get("text", "") for c in content if c.get("type") == "text")
+    if not content and choice.get("finish_reason") == "length":
+        raise RuntimeError(f"the model spent its {max_tokens} tokens reasoning and gave no answer; raise max_tokens")
     return content
 
 

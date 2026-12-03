@@ -18,6 +18,9 @@ from __future__ import annotations
 import argparse
 import atexit
 import functools
+import json
+import subprocess
+import tempfile
 import threading
 import os
 import re
@@ -57,10 +60,11 @@ from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
 from aot import critic as C  # noqa: E402
+from aot import decision as D  # noqa: E402
 from aot import forecast as F  # noqa: E402
 from aot import tracing as TR  # noqa: E402
 from aot import trends as T  # noqa: E402
-from aot.store import SERIES, Store  # noqa: E402
+from aot.store import ROOT, SERIES, Store  # noqa: E402
 
 MAX_HORIZON = 168
 MAX_POINTS = 24 * 400
@@ -79,6 +83,8 @@ INSTRUCTIONS = """\
 Tools for forecasting and trend analysis on hourly series stored in ClickHouse.
 Before giving an answer about trends, pass it to check_answer with the same SQL, and fix what it
 flags. check_answer covers trend figures only: it does not know forecast figures yet.
+To recommend an action, call propose_action: it records a proposal that only a human can approve,
+in their own terminal. Never say an action is approved or done.
 Every number comes from code: quote them, do not recompute them. Always say the
 window a figure was computed on. A forecast is a range (q10 to q90), not a single
 number, and it must be compared with the seasonal-naive baseline it returns.
@@ -119,6 +125,8 @@ def _summary(name: str, out) -> dict:
         }
     if name == "check_answer":
         return {k: out.get(k) for k in ("ok", "unmatched", "mislabels", "model_notes")}
+    if name == "propose_action":
+        return {k: out.get(k) for k in ("id", "status", "action", "decision", "reference", "gap_vs_reference", "reason")}
     return out
 
 
@@ -346,6 +354,48 @@ def check_answer(answer: str, sql: str, period: int | None = None) -> dict:
     except Exception as exc:
         raise _refusal(exc) from exc
     return C.review(answer, result)
+
+
+def _aot(*args: str, timeout: int = 180) -> subprocess.CompletedProcess:
+    """Run `python -m aot ...` in its own process: proposals live in the persistent ClickHouse
+    database that `aot review` reads, and a second chDB connection in this process can block."""
+    return subprocess.run(
+        [sys.executable, "-m", "aot", *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout
+    )
+
+
+@server.tool()
+@traced
+def propose_action(spec: dict) -> dict:
+    """Propose ONE decision from a forecast, for a human to approve. Executes nothing.
+
+    `spec` describes the decision (see aot/decision.py and specs/*.toml):
+    name, question, series_sql (SELECT time, value from aot.raw), horizon (steps), unit,
+    action (dry-run text with {value}, {start}, {end} or {act}), kind, and
+    - kind "quantity": cost_under, cost_over, aggregate ("sum" or "max")
+    - kind "window": duration, objective ("min" or "max")
+    - kind "threshold": threshold, above (true/false), level (quantile, 0.9 by default)
+    Returns the proposal id. A human then approves or rejects it in their own terminal:
+    `uv run python -m aot review <id>`. You cannot approve it.
+    """
+    try:
+        spec = D.validate_spec(dict(spec))
+        _hourly(spec["series_sql"])  # the same read-only checks as trends and forecast, before the subprocess
+    except Exception as exc:
+        raise _refusal(exc) from exc
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+        json.dump(spec, f, ensure_ascii=False)
+    try:
+        r = _aot("propose", "--spec", f.name)
+    except subprocess.TimeoutExpired:
+        raise ToolError("the proposal took more than 3 minutes; nothing was recorded") from None
+    finally:
+        os.unlink(f.name)
+    if r.returncode != 0:
+        raise ToolError((r.stderr.strip().splitlines() or ["proposal failed"])[-1][:300])
+    out, _ = json.JSONDecoder().raw_decode(r.stdout)
+    out["next_step"] = f"a human approves or rejects it: uv run python -m aot review {out['id']}"
+    return out
 
 
 def main() -> int:

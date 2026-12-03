@@ -7,7 +7,8 @@ import json
 import sys
 
 from . import agent, approval, tracing
-from .store import DEFAULT_DB_PATH, Store
+from . import decision as generic
+from .store import DEFAULT_DB_PATH, SERIES, Store
 
 
 def main() -> int:
@@ -15,6 +16,8 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("propose", help="run the agent once; writes a proposal, executes nothing")
     p.add_argument("--allow-untraced", action="store_true", help="run even if Langfuse is not configured")
+    p.add_argument("--spec", help="a decision spec (TOML or JSON, see aot/decision.py and specs/); "
+                   "without it, the original flexible-load agent runs")
     r = sub.add_parser("review", help="human decision on a proposal (interactive terminal only)")
     r.add_argument("id")
     e = sub.add_parser("execute", help="dry-run an approved action")
@@ -25,9 +28,18 @@ def main() -> int:
     store = Store(DEFAULT_DB_PATH)
     try:
         if args.cmd == "propose":
-            store.load_series()
             try:
-                result = agent.propose(store, tracing.from_env(), allow_untraced=args.allow_untraced)
+                if args.spec:
+                    spec = generic.load_spec(args.spec)
+                    for name in SERIES:
+                        store.load_series(name)
+                    result = generic.propose(store, spec, tracing.from_env(), allow_untraced=args.allow_untraced)
+                else:
+                    store.load_series()
+                    result = agent.propose(store, tracing.from_env(), allow_untraced=args.allow_untraced)
+            except ValueError as err:
+                print(f"refused: {err}", file=sys.stderr)
+                return 2
             except tracing.UntracedRunError as err:
                 print(f"refused: {err}", file=sys.stderr)
                 return 2

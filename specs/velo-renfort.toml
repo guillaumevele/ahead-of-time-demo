@@ -1,0 +1,12 @@
+# Exemple « quantité » : combien de passages prévoir au compteur vélo de Sébastopol demain,
+# quand en prévoir trop peu coûte 3 fois plus que trop.
+name = "velo-renfort"
+question = "Combien de passages de vélos prévoir sur les 24 prochaines heures au compteur Sébastopol ?"
+series_sql = "SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE series = 'paris_bike' GROUP BY t ORDER BY t"
+horizon = 24
+unit = "passages"
+kind = "quantity"
+cost_under = 3
+cost_over = 1
+aggregate = "sum"
+action = "prévoir un dispositif pour {value} passages"

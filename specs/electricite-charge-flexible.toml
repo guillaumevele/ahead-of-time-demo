@@ -1,0 +1,10 @@
+# Exemple « fenêtre » : le cas d'origine du dépôt, décrit comme une décision générique.
+name = "charge-flexible"
+question = "Quand lancer une charge flexible de 4 heures dans les 24 prochaines heures ?"
+series_sql = "SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE series = 'fr_load' GROUP BY t ORDER BY t"
+horizon = 24
+unit = "MW"
+kind = "window"
+duration = 4
+objective = "min"
+action = "lancer la charge flexible de {start} à {end}"

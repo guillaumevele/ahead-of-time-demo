@@ -54,7 +54,7 @@ def test_tools_over_stdio():
             "huge_grid": ("trends", {"sql": "SELECT toDateTime('2020-01-01') + number * 60 + (number = 100) * 31536000, number FROM numbers(101)"}),
         },
     )
-    assert out["tools"] == ["check_answer", "forecast", "list_series", "trends"]
+    assert out["tools"] == ["check_answer", "forecast", "list_series", "propose_action", "trends"]
     assert out["season0"].is_error  # season 0 would loop forever in seasonal_naive
     ck = _payload(out["check"])
     assert ck["ok"] is False and ck["unmatched"] == [] and ck["mislabels"]
@@ -145,3 +145,47 @@ def test_a_tool_error_still_reaches_the_caller_when_traced(monkeypatch):
 
     with pytest.raises(ValueError, match="bad query"):
         tool()
+
+
+def _spec(**over):
+    return {"name": "test", "question": "Q?", "series_sql": LOAD, "horizon": 8, "unit": "u", "kind": "threshold",
+            "threshold": 1.0, "action": "act={act}"} | over
+
+
+def test_propose_action_runs_the_cli_and_returns_the_id(monkeypatch):
+    import subprocess
+
+    from aot import mcp_server as m
+
+    calls = []
+
+    def fake(*args, timeout=180):
+        calls.append(args)
+        out = json.dumps({"id": "abc12345", "status": "proposed"}) + "\n\nNothing was executed."
+        return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(m, "_aot", fake)
+    monkeypatch.setattr(m, "_tracer", None)
+    # No in-process chDB here: the server's store would stay open and leak its event log
+    # into the Store of every later test in this process.
+    monkeypatch.setattr(m, "_hourly", lambda sql: None)
+    out = m.propose_action.__wrapped__(_spec())
+    assert out["id"] == "abc12345" and "review abc12345" in out["next_step"]
+    assert calls[0][0] == "propose" and "--spec" in calls[0]
+
+
+def test_propose_action_refuses_before_any_subprocess(monkeypatch):
+    import pytest
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from aot import mcp_server as m
+
+    monkeypatch.setattr(m, "_aot", lambda *a, **k: pytest.fail("a refused spec must never reach the CLI"))
+    monkeypatch.setattr(m, "_tracer", None)
+    for bad in (
+        _spec(kind="guess"),
+        _spec(series_sql="SELECT now(), 1 FROM file('/etc/hosts', LineAsString)"),
+        _spec(series_sql="INSERT INTO aot.raw VALUES ('x', now(), 1)"),
+    ):
+        with pytest.raises(ToolError):
+            m.propose_action.__wrapped__(bad)

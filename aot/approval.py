@@ -56,6 +56,6 @@ def execute(store: Store, action_id: str, receipts_dir: Path | None = None) -> s
     except proof.GateError as err:
         raise ApprovalError(str(err)) from err
     p = store.proposal(action_id)
-    message = f"DRY RUN - would schedule the flexible load from {p['start_utc']} to {p['end_utc']}. Nothing was sent."
+    message = p.get("dry_run") or f"DRY RUN - would schedule the flexible load from {p['start_utc']} to {p['end_utc']}. Nothing was sent."
     store.log_event(action_id, "executed_dry_run", "system", {"message": message})
     return message
