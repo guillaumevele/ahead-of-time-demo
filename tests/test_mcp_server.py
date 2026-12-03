@@ -1,0 +1,68 @@
+"""The MCP server, called through the real protocol (stdio), as LibreChat or Claude would."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import anyio
+from mcp.client.session import ClientSession
+from mcp.client.stdio import StdioServerParameters, stdio_client
+
+ROOT = Path(__file__).resolve().parent.parent
+LOAD = "SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE series = 'fr_load' GROUP BY t ORDER BY t"
+
+
+def _payload(result) -> dict:
+    assert not result.is_error, result.content
+    if result.structured_content:
+        sc = result.structured_content
+        return sc.get("result", sc) if isinstance(sc, dict) else sc
+    return json.loads(result.content[0].text)
+
+
+async def _session_calls(calls):
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "aot.mcp_server"],
+        cwd=str(ROOT),
+        env={**os.environ, "HF_HUB_OFFLINE": "1"},
+    )
+    out = {}
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            out["tools"] = sorted(t.name for t in (await session.list_tools()).tools)
+            for key, (name, args) in calls.items():
+                out[key] = await session.call_tool(name, args)
+    return out
+
+
+def test_tools_over_stdio():
+    out = anyio.run(
+        _session_calls,
+        {
+            "series": ("list_series", {}),
+            "trends": ("trends", {"sql": LOAD}),
+            "forecast": ("forecast", {"sql": LOAD, "horizon": 24}),
+            "write": ("trends", {"sql": "INSERT INTO aot.raw VALUES ('x', now(), 1)"}),
+            "file": ("trends", {"sql": "SELECT now(), 1 FROM file('/etc/hosts', LineAsString)"}),
+        },
+    )
+    assert out["tools"] == ["forecast", "list_series", "trends"]
+
+    names = [s["name"] for s in _payload(out["series"])["series"]]
+    assert names == ["fr_load", "paris_bike"]
+
+    tr = _payload(out["trends"])
+    assert tr["points"] > 1800
+    assert set(tr["trend_slope"]) == {"7d", "28d"}
+    assert tr["seasonality"]["strength"] > 0.5  # electricity load has a strong daily cycle
+
+    fc = _payload(out["forecast"])
+    assert len(fc["time"]) == len(fc["q50"]) == len(fc["baseline_seasonal_naive"]) == 24
+    assert all(lo <= mid <= hi for lo, mid, hi in zip(fc["q10"], fc["q50"], fc["q90"]))
+
+    # Writes and disk reads are refused (read-only session), and reported as errors.
+    assert out["write"].is_error
+    assert out["file"].is_error

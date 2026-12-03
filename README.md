@@ -177,6 +177,36 @@ The full export, with inputs and outputs, is in
 and the SDK metadata; nothing else was edited. The durations are those of a laptop that was
 heavily loaded by unrelated work at the time, and say nothing about the stack.
 
+## MCP server: forecasts and trends as agent tools
+
+Prepared on 2026-12-03, before the event. `aot/mcp_server.py` exposes three tools to any MCP
+client (LibreChat, Claude Code, a Mistral agent):
+
+| tool | what it returns |
+|---|---|
+| `list_series` | the series in `aot.raw`, their range, and a ready-to-use hourly query |
+| `trends(sql, period=24)` | slopes of the trend over 7 and 28 days, week-over-week change, strength and peak of the daily cycle, anomalies; each figure with its window |
+| `forecast(sql, horizon=24, season=168)` | Timestral q10 / q50 / q90 per step, and the seasonal-naive baseline to beat |
+
+The tools take SQL, never numbers copied by a model: the server fetches the data, every figure
+is computed in code (the STL decomposition and the Tukey outlier test run inside ClickHouse,
+`seriesDecomposeSTL` and `seriesOutliersDetectTukey`), and the model only explains them.
+Anomalies are searched in the STL residual, so the normal daily peak is never flagged.
+
+The chDB session is set to `readonly = 1` once the data is loaded. Checked on 2026-12-03: a
+query can then neither write nor read the disk through `file()`, and cannot lift the setting.
+
+```bash
+uv run python -m aot.mcp_server                       # stdio
+uv run python -m aot.mcp_server --http --port 18765   # streamable HTTP, for a hosted client (checked 03/12)
+claude mcp add timestral -- uv run --directory "$PWD" python -m aot.mcp_server
+```
+
+`tests/test_trends.py` checks the figures on synthetic series with a known answer (a ramp, a
+daily peak at a set hour, an injected spike); `tests/test_mcp_server.py` starts the server and
+calls it through the stdio protocol. Not tested: a LibreChat instance, and ClickHouse Cloud as a
+data source (the server reads the embedded chDB only).
+
 ## What was not run / known limits
 
 Not run:
