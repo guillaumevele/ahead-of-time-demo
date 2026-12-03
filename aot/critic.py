@@ -37,6 +37,10 @@ _MONTH_RE = "|".join(sorted(MONTHS, key=len, reverse=True))
 _DATE = re.compile(
     rf"\b(\d{{1,2}})(?:er)?(?:\s*[-–—]\s*(\d{{1,2}}))?\s+({_MONTH_RE})(?:\s+(\d{{4}}))?\b", re.IGNORECASE
 )
+# ISO dates and date-times ("2026-10-22", "2026-11-18T23:00:00+00:00"): read as a date and an
+# hour, never as numbers. Until 03/12 "-10" and "-22" were reported as invented figures, and Vibe
+# kept "correcting" a right answer until its turn limit.
+_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b")
 _TIME = re.compile(r"\b(\d{1,2})\s*(?:h|:)\s*(\d{2})\b", re.IGNORECASE)
 _NUMBER = re.compile(r"(?<![\w.])[-−+]?\d{1,3}(?:[   ]\d{3})+(?:[.,]\d+)?|(?<![\w.])[-−+]?\d+(?:[.,]\d+)?")
 
@@ -144,7 +148,13 @@ def check(answer: str, result: dict) -> dict:
     for sentence in _sentences(_norm(answer)):
         rest = sentence
         found = []  # (kind, text, paths)
-        for m in _DATE.finditer(sentence):
+        for m in _ISO.finditer(sentence):
+            found.append(("date", m[0][:10], days.get((int(m[2]), int(m[3])), [])))
+            if m[4]:
+                hhmm = f"{m[4]}:{m[5]}"
+                found.append(("hour", hhmm, hours.get(hhmm, [])))
+            rest = rest.replace(m[0], " ")
+        for m in _DATE.finditer(rest):
             month = MONTHS[m[3].lower()]
             for d in filter(None, (m[1], m[2])):
                 found.append(("date", f"{d} {m[3]}", days.get((month, int(d)), [])))

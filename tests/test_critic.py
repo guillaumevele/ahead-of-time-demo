@@ -97,3 +97,16 @@ def test_the_wrong_direction_is_caught_and_the_right_one_passes(result):
     assert any(m["text"] == "52,6" and m["field"] == "trend_slope.7d.per_day" for m in r["mislabels"])
     r = critic.check(VIBE_ANSWER.replace("Le pic horaire atteint", "Une anomalie : la consommation atteint"), result)
     assert r["ok"], r["mislabels"]  # "recule de 52,6" on a negative slope is right
+
+
+def test_iso_dates_are_dates_not_invented_numbers(result):
+    # Vibe's real answer of 2026-12-03 (second run): right, but rejected until this fix,
+    # so Vibe "corrected" it in a loop until its turn limit.
+    answer = (
+        "Sur 28 jours (2026-10-22 à 2026-11-18 UTC), la consommation électrique fr_load augmente "
+        "de 230,155 MW/jour (+0,44 %). Sur 7 jours (2026-11-12 à 2026-11-18 UTC), elle diminue "
+        "de 52,593 MW/jour (-0,097 %). Fenêtre jusqu'à 2026-11-18T23:00:00+00:00."
+    )
+    r = critic.check(answer, result)
+    assert r["unmatched"] == [] and r["mislabels"] == [], (r["unmatched"], r["mislabels"])
+    assert critic.check(answer.replace("2026-10-22", "2026-10-25"), result)["unmatched"]
