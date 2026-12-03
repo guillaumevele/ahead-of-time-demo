@@ -80,6 +80,7 @@ def test_threshold_reference_and_agreement(store, stub_timestral):
     r = run(store, THRESHOLD, answering(act=False))
     assert r["reference"]["act"] is True
     assert r["agrees_with_reference"] is False  # the human sees that the agent disagrees with the rule
+    assert r["dry_run"] == "DRY RUN - would ne rien faire. Nothing was sent."  # not "raise the alert"
 
 
 @pytest.mark.parametrize(

@@ -8,4 +8,5 @@ kind = "threshold"
 threshold = 70000
 above = true
 level = 0.9
-action = "déclencher l'alerte de pointe (act={act})"
+action = "déclencher l'alerte de pointe"
+no_action = "ne pas déclencher l'alerte de pointe"

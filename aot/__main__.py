@@ -1,4 +1,8 @@
-"""Command line: python -m aot {propose,review,execute,log,sources}"""
+"""Command line: python -m aot {propose,review,screen,execute,log,sources}
+
+The persistent database accepts one process at a time, so every command opens it for a moment
+and gives it back: a person thinking in `review`, or Mistral thinking in `propose`, blocks nobody.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +14,68 @@ from pathlib import Path
 from . import agent, approval, sources, tracing
 from . import decision as generic
 from .store import DEFAULT_DB_PATH, SERIES, Store, regular_series
+
+
+class _Log:
+    """The only thing a proposal writes: one event, in a short-lived connection."""
+
+    @staticmethod
+    def log_event(*args) -> None:
+        with Store.brief() as store:
+            store.log_event(*args)
+
+
+def _propose(args) -> int:
+    try:
+        if args.bundle:  # written by the MCP server: the points, never the agent's SQL
+            bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
+            spec, y = bundle["spec"], regular_series(bundle["points"]["time"], bundle["points"]["value"])
+        elif args.spec:
+            spec = generic.load_spec(args.spec)
+            data = Store()  # in memory: reading the series needs no lock on the persistent database
+            try:
+                for name in SERIES:
+                    data.load_series(name)
+                sources.load(data)
+                y = generic.series(data, spec["series_sql"])
+            finally:
+                data.close()
+        else:  # the original flexible-load agent
+            store = Store(DEFAULT_DB_PATH)
+            try:
+                store.load_series()
+                result = agent.propose(store, tracing.from_env(), allow_untraced=args.allow_untraced)
+            finally:
+                store.close()
+        if args.bundle or args.spec:
+            result = generic.propose(_Log(), spec, tracing.from_env(), allow_untraced=args.allow_untraced, y=y)
+    except (ValueError, tracing.UntracedRunError) as err:
+        print(f"refused: {err}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2))
+    if result["status"] == "proposed":
+        print(f"\nNothing was executed. A human must run: python -m aot review {result['id']}")
+    return 0
+
+
+def _review(action_id: str) -> int:
+    if not sys.stdin.isatty():
+        print("refused: review needs an interactive terminal", file=sys.stderr)
+        return 2
+    with Store.brief() as store:
+        proposal = store.proposal(action_id)
+    if proposal is None:
+        print(f"no proposal with id {action_id}", file=sys.stderr)
+        return 1
+    print(json.dumps({k: v for k, v in proposal.items() if k != "chart"}, indent=2, ensure_ascii=False))
+    operator = input("Operator name: ")
+    typed = input(f"Type '{approval.confirmation_phrase(action_id)}' to approve, anything else rejects: ")
+    with Store.brief() as store:
+        verdict = approval.decide(store, action_id, operator, typed)
+    print(verdict)
+    if verdict == "approved":
+        print(f"receipt: receipts/{action_id}/attestation.json")
+    return 0
 
 
 def main() -> int:
@@ -26,68 +92,42 @@ def main() -> int:
     e.add_argument("id")
     sub.add_parser("log", help="print the action log")
     sub.add_parser("sources", help="load the team's data (sources.toml) and show what was read")
+    w = sub.add_parser("screen", help="the decision screen, on this machine only (interactive terminal only)")
+    w.add_argument("--port", type=int, default=18770)
     args = ap.parse_args()
 
-    store = Store(DEFAULT_DB_PATH)
-    try:
-        if args.cmd == "propose":
-            try:
-                if args.bundle:
-                    bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
-                    y = regular_series(bundle["points"]["time"], bundle["points"]["value"])
-                    result = generic.propose(store, bundle["spec"], tracing.from_env(),
-                                             allow_untraced=args.allow_untraced, y=y)
-                elif args.spec:
-                    spec = generic.load_spec(args.spec)
-                    for name in SERIES:
-                        store.load_series(name)
-                    sources.load(store)
-                    result = generic.propose(store, spec, tracing.from_env(), allow_untraced=args.allow_untraced)
-                else:
-                    store.load_series()
-                    result = agent.propose(store, tracing.from_env(), allow_untraced=args.allow_untraced)
-            except ValueError as err:
-                print(f"refused: {err}", file=sys.stderr)
-                return 2
-            except tracing.UntracedRunError as err:
-                print(f"refused: {err}", file=sys.stderr)
-                return 2
-            print(json.dumps(result, indent=2))
-            if result["status"] == "proposed":
-                print(f"\nNothing was executed. A human must run: python -m aot review {result['id']}")
-        elif args.cmd == "review":
-            if not sys.stdin.isatty():
-                print("refused: review needs an interactive terminal", file=sys.stderr)
-                return 2
-            proposal = store.proposal(args.id)
-            if proposal is None:
-                print(f"no proposal with id {args.id}", file=sys.stderr)
-                return 1
-            print(json.dumps(proposal, indent=2))
-            operator = input("Operator name: ")
-            typed = input(f"Type '{approval.confirmation_phrase(args.id)}' to approve, anything else rejects: ")
-            decision = approval.decide(store, args.id, operator, typed)
-            print(decision)
-            if decision == "approved":
-                print(f"receipt: receipts/{args.id}/attestation.json")
-        elif args.cmd == "execute":
+    if args.cmd == "propose":
+        return _propose(args)
+    if args.cmd == "review":
+        return _review(args.id)
+    if args.cmd == "screen":
+        from . import screen
+
+        return screen.main(args.port)
+    if args.cmd == "sources":
+        store = Store()
+        try:
+            report = sources.load(store)
+        finally:
+            store.close()
+        if not report:
+            print(f"no source: copy sources.example.toml to {sources.DEFAULT_PATH.name} and fill it in")
+        for item in report:
+            print(json.dumps(item, ensure_ascii=False))
+        return 1 if any("error" in item for item in report) else 0
+    with Store.brief() as store:
+        if args.cmd == "execute":
             try:
                 print(approval.execute(store, args.id))
             except approval.ApprovalError as err:
                 print(f"refused: {err}", file=sys.stderr)
                 return 2
-        elif args.cmd == "sources":
-            report = sources.load(store)
-            if not report:
-                print(f"no source: copy sources.example.toml to {sources.DEFAULT_PATH.name} and fill it in")
-            for item in report:
-                print(json.dumps(item, ensure_ascii=False))
-            return 1 if any("error" in item for item in report) else 0
-        elif args.cmd == "log":
+        else:
             ev = store.events()
-            print(ev.to_string(index=False) if not ev.empty else "(empty)")
-    finally:
-        store.close()
+            if ev.empty:
+                print("(empty)")
+            else:  # the payloads hold whole forecasts: one line per event is enough here
+                print(ev[["id", "event", "ts", "actor"]].to_string(index=False))
     return 0
 
 

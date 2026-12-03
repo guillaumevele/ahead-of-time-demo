@@ -1,0 +1,190 @@
+"""The decision screen: a local page where a person sees the forecast and says yes or no.
+
+    uv run python -m aot screen        # then open the address it prints
+
+The yes does not travel through the agent. Each decision needs a one-time code that appears
+only in the terminal of the person who started the screen; the code changes after every
+decision, and five wrong codes in a row lock the screen until it is restarted.
+
+Guards, and what they are for:
+- it listens on 127.0.0.1 and checks the Host header: no other machine, no DNS rebinding;
+- a decision must come from the page itself (Origin, JSON body): no other website can post one;
+- starting it needs an interactive terminal, like `aot review`.
+This is a process guard, not a security boundary: an agent with a free shell on this machine
+could still write to the database. The operator profile of Vibe has no shell.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import mimetypes
+import secrets
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable
+
+from . import approval
+from .store import DEFAULT_DB_PATH, Store
+
+WEB = Path(__file__).resolve().parent / "web"
+MAX_BODY = 8_000
+MAX_WRONG = 5
+_DB = threading.Lock()  # one chDB connection at a time inside this process too
+CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+
+class OneTimeCode:
+    """Six digits for the next decision. `announce` is the only place the code is ever shown."""
+
+    def __init__(self, announce: Callable[[str], None]):
+        self._announce, self._wrong, self._lock = announce, 0, threading.Lock()
+        self._renew()
+
+    def _renew(self) -> None:
+        self._code = f"{secrets.randbelow(10**6):06d}"
+        self._announce(self._code)
+
+    @property
+    def locked(self) -> bool:
+        return self._wrong >= MAX_WRONG
+
+    def use(self, typed: str) -> bool:
+        with self._lock:
+            digits = "".join(c for c in str(typed) if c.isdigit())
+            if self.locked:
+                return False
+            if not hmac.compare_digest(digits, self._code):
+                self._wrong += 1
+                return False
+            self._wrong = 0
+            self._renew()
+            return True
+
+
+def proposals(db: Path | str) -> list[dict]:
+    """Every proposal that carries its forecast, newest first, with where it stands."""
+    with _DB, Store.brief(db) as store:
+        ev = store.events()
+    out: dict[str, dict] = {}
+    for row in ev.itertuples():
+        payload = json.loads(row.payload) if row.payload else {}
+        if row.event == "proposed":
+            if "chart" in payload:
+                out[row.id] = payload | {"id": row.id, "proposed_at": row.ts.isoformat(), "status": "proposed"}
+        elif row.id in out:
+            out[row.id]["status"] = row.event
+            if row.event in ("approved", "rejected"):
+                out[row.id]["decided"] = {"by": row.actor.removeprefix("human:"), "at": row.ts.isoformat(),
+                                          "reason": payload.get("reason", "")}
+            if row.event == "executed_dry_run":
+                out[row.id]["result"] = payload.get("message", "")
+    return sorted(out.values(), key=lambda p: p["proposed_at"], reverse=True)
+
+
+def decide(db: Path | str, body: dict, receipts: Path | None = None) -> dict:
+    """Record the person's decision; an approval is followed by the dry run, and nothing else."""
+    action_id, verdict = str(body.get("id", "")), body.get("verdict")
+    if verdict not in ("approve", "reject"):
+        raise approval.ApprovalError("verdict must be approve or reject")
+    typed = approval.confirmation_phrase(action_id) if verdict == "approve" else "reject"
+    with _DB, Store.brief(db) as store:
+        event = approval.decide(store, action_id, str(body.get("operator", ""))[:60], typed, receipts,
+                                reason=str(body.get("reason", "")), channel="screen")
+        result = approval.execute(store, action_id, receipts) if event == "approved" else ""
+    return {"status": "executed_dry_run" if result else event, "result": result}
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: "Screen"
+
+    def log_message(self, *_):  # the terminal is for the codes
+        pass
+
+    def _send(self, status: int, body: bytes, kind: str = "application/json") -> None:
+        self.send_response(status)
+        for k, v in {"Content-Type": kind, "Content-Length": str(len(body)), "Cache-Control": "no-store",
+                     "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
+                     "Referrer-Policy": "no-referrer"}.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, status: int, data) -> None:
+        self._send(status, json.dumps(data, ensure_ascii=False).encode())
+
+    def _local(self) -> bool:
+        if self.headers.get("Host", "") in self.server.hosts:
+            return True
+        self._json(403, {"error": "this screen only answers on this machine"})
+        return False
+
+    def do_GET(self) -> None:
+        if not self._local():
+            return
+        path = self.path.split("?")[0]
+        if path == "/api/proposals":
+            try:
+                return self._json(200, {"proposals": proposals(self.server.db), "locked": self.server.code.locked})
+            except Exception as exc:
+                return self._json(503, {"error": str(exc).splitlines()[0][:200]})
+        target = (WEB / (path.lstrip("/") or "index.html")).resolve()
+        if not target.is_relative_to(WEB) or not target.is_file():
+            return self._json(404, {"error": "not found"})
+        kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        self._send(200, target.read_bytes(), kind + ("; charset=utf-8" if kind.startswith("text/") else ""))
+
+    def do_POST(self) -> None:
+        if not self._local():
+            return
+        origin = self.headers.get("Origin", "").removeprefix("http://")
+        if origin not in self.server.hosts or self.headers.get("Content-Type") != "application/json":
+            return self._json(403, {"error": "a decision must come from the page itself"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if self.path != "/api/decide" or not 0 < length <= MAX_BODY:
+            return self._json(404, {"error": "not found"})
+        try:
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            return self._json(400, {"error": "not a JSON object"})
+        if not str(body.get("operator", "")).strip():
+            return self._json(400, {"error": "a name is required", "field": "operator"})
+        if not self.server.code.use(body.get("code", "")):
+            locked = self.server.code.locked
+            return self._json(423 if locked else 401, {"error": "locked" if locked else "wrong code", "field": "code"})
+        try:
+            self._json(200, decide(self.server.db, body, self.server.receipts))
+        except approval.ApprovalError as err:
+            self._json(409, {"error": str(err).splitlines()[0][:300]})
+
+
+class Screen(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, port: int, announce: Callable[[str], None], db: Path | str = DEFAULT_DB_PATH,
+                 receipts: Path | None = None):
+        super().__init__(("127.0.0.1", port), _Handler)
+        port = self.server_address[1]
+        self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        self.url = f"http://127.0.0.1:{port}/"
+        self.db, self.receipts, self.code = db, receipts, OneTimeCode(announce)
+
+
+def main(port: int) -> int:
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("refused: the decision screen needs an interactive terminal", file=sys.stderr)
+        return 2
+    screen = Screen(port, lambda code: print(f"  Code pour la prochaine décision : {code[:3]} {code[3:]}", flush=True))
+    print(f"\n  Écran de décision : {screen.url}\n  Ctrl+C pour l'arrêter.\n", flush=True)
+    try:
+        screen.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    return 0

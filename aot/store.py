@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import closing
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -84,10 +86,23 @@ def series_sql(name_or_sql: str) -> str:
     return name_or_sql
 
 
+def _open(path: str, wait: float = 30.0) -> session.Session:
+    """The embedded ClickHouse lets one process at a time open a database: wait for our turn.
+    Vibe proposing, the decision screen and a terminal review all take turns on the same file."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return session.Session(path)
+        except Exception as exc:
+            if "Cannot lock file" not in str(exc) or time.monotonic() > deadline:
+                raise
+            time.sleep(0.4)
+
+
 class Store:
     def __init__(self, path: str | Path | None = None):
         """`path=None` gives a throwaway in-memory session (used by the backtest and tests)."""
-        self.session = session.Session(str(path)) if path else session.Session()
+        self.session = _open(str(path)) if path else session.Session()
         q = self.session.query
         q("CREATE DATABASE IF NOT EXISTS aot")
         q(
@@ -141,6 +156,11 @@ class Store:
         return pd.Series(df.v.to_numpy(dtype=float), index=pd.DatetimeIndex(df.h), name=name)
 
     # --- action log --------------------------------------------------------
+
+    @classmethod
+    def brief(cls, path: str | Path | None = None):
+        """The persistent store for one short operation: `with Store.brief() as store: ...`."""
+        return closing(cls(path or DEFAULT_DB_PATH))
 
     def log_event(self, action_id: str, event: str, actor: str, payload: dict) -> None:
         if event not in EVENTS:

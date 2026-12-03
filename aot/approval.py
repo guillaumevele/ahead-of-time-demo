@@ -31,7 +31,8 @@ def confirmation_phrase(action_id: str) -> str:
     return f"approve {action_id}"
 
 
-def decide(store: Store, action_id: str, operator: str, typed: str, receipts_dir: Path | None = None) -> str:
+def decide(store: Store, action_id: str, operator: str, typed: str, receipts_dir: Path | None = None,
+           reason: str = "", channel: str = "terminal") -> str:
     """Record the operator's decision. Returns 'approved' or 'rejected'.
 
     An approval also writes a receipt under `receipts/<id>/`."""
@@ -41,7 +42,7 @@ def decide(store: Store, action_id: str, operator: str, typed: str, receipts_dir
     if status != "proposed":
         raise ApprovalError(f"action {action_id} is {status or 'unknown'}, not awaiting a decision")
     event = "approved" if typed.strip() == confirmation_phrase(action_id) else "rejected"
-    store.log_event(action_id, event, f"human:{operator.strip()}", {"typed": typed.strip()[:80]})
+    store.log_event(action_id, event, f"human:{operator.strip()}", {"typed": typed.strip()[:80], "reason": reason.strip()[:500], "channel": channel})
     if event == "approved":
         proof.write_receipt(store, action_id, receipts_dir / action_id if receipts_dir else None)
     return event

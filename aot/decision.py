@@ -10,6 +10,7 @@ the one for its own subject on the day:
     unit = "croissants"
     kind = "quantity"                      # "quantity" | "window" | "threshold"
     action = "bake {value} croissants"     # dry-run text; {value}, {start}, {end}, {act}
+    no_action = "leave as is"              # threshold only: what "do not act" means
 
     # kind = "quantity": how much to prepare over the horizon
     cost_under = 4    # cost of preparing one unit too few ...
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import tomllib
 import uuid
 from pathlib import Path
@@ -114,8 +116,26 @@ def series(store: Store, sql: str) -> pd.Series:
     return regular_series(df.iloc[:, 0], df.iloc[:, 1])
 
 
-def forecast_table(y: pd.Series, horizon: int, levels=(0.1, 0.5, 0.9), extra_level: float | None = None) -> pd.DataFrame:
-    fc = F.timestral_forecast(y.to_numpy(), horizon)
+def chart(y: pd.Series, fc: F.QuantileForecast) -> dict:
+    """What the decision screen draws: the recent past and the whole forecast distribution."""
+    horizon = len(fc.quantiles)
+    step = y.index[1] - y.index[0]
+    future = pd.date_range(y.index[-1] + step, periods=horizon, freq=step)
+    past = y.iloc[-max(14, min(240, 4 * horizon)):]
+    week = max(1, int(round(pd.Timedelta(weeks=1) / step)))
+    num = lambda a: [None if not np.isfinite(v) else round(float(v), 3) for v in a]  # noqa: E731
+    return {
+        "step_seconds": int(step.total_seconds()),
+        "past": {"time": [t.isoformat() for t in past.index], "value": num(past)},
+        "future": {"time": [t.isoformat() for t in future], "levels": [float(v) for v in fc.levels],
+                   "quantiles": [num(row) for row in fc.quantiles]},
+        "same_time_last_week": num(F.seasonal_naive(y.to_numpy(), horizon, week)),
+    }
+
+
+def forecast_table(y: pd.Series, horizon: int, levels=(0.1, 0.5, 0.9), extra_level: float | None = None,
+                   fc: F.QuantileForecast | None = None) -> pd.DataFrame:
+    fc = fc or F.timestral_forecast(y.to_numpy(), horizon)
     step = y.index[1] - y.index[0]
     index = pd.date_range(y.index[-1] + step, periods=horizon, freq=step)
     table = pd.DataFrame({"time_utc": index.strftime("%Y-%m-%dT%H:%MZ")})
@@ -205,14 +225,17 @@ def check_proposal(raw: str, spec: dict, table: pd.DataFrame) -> tuple[dict | No
         out |= {"act": data["act"], "agrees_with_reference": data["act"] == ref["act"]}
         decided = "act" if data["act"] else "do not act"
     value = out.get("value")
-    fill = {"value": f"{value:g}" if value is not None else None, "start": out.get("start_utc"),
-            "end": out.get("end_utc"), "act": out.get("act")}
+    fill = {"value": f"{value:g}" if value is not None else None,
+            "start": out.get("start_utc") or table.time_utc.iloc[0],  # a quantity covers the whole horizon
+            "end": out.get("end_utc") or table.time_utc.iloc[-1], "act": out.get("act")}
     # Plain token replacement, not str.format: the template may come from an agent.
-    action_text = spec["action"]
+    # Deciding not to act is a decision too: it must not read like the action itself.
+    action_text = spec.get("no_action", "ne rien faire") if out.get("act") is False else spec["action"]
     for key, val in fill.items():
         action_text = action_text.replace("{" + key + "}", str(val))
     out |= {
         "decision": decided,
+        "action_text": action_text,
         "target": f"{spec['name']}: {action_text}",
         "dry_run": f"DRY RUN - would {action_text}. Nothing was sent.",
         "subject": spec["question"],
@@ -275,7 +298,8 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             obs.update(output={"points": len(y), "last": str(y.index[-1])})
         extra = critical_level(spec) if spec["kind"] == "quantity" else spec.get("level") if spec["kind"] == "threshold" else None
         with tracer.observe("tool", "timestral.forecast", input={"model": F.MODEL_ID, "horizon": spec["horizon"]}) as obs:
-            table = forecast_table(y, spec["horizon"], extra_level=extra)
+            fc = F.timestral_forecast(y.to_numpy(), spec["horizon"])
+            table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
             obs.update(output=table.to_dict("records"))
         messages = [
             {"role": "system", "content": SYSTEM},
@@ -295,10 +319,10 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             store.log_event(action_id, "invalid", "guardrail", {"reason": reason, "raw": raw[:600], "trace_id": trace_id})
             result = {"id": action_id, "status": "invalid", "reason": reason}
         else:
-            proposal |= {"action": spec["name"], "kind": spec["kind"], "spec": spec,
-                         "forecast_model": F.MODEL_ID, "trace_id": trace_id}
+            proposal |= {"llm_model": os.environ.get("MISTRAL_MODEL", "mistral-large-4"), "action": spec["name"], "kind": spec["kind"], "spec": spec,
+                         "forecast_model": F.MODEL_ID, "trace_id": trace_id, "chart": chart(y, fc)}
             store.log_event(action_id, "proposed", "agent:mistral", proposal)
-            result = {"id": action_id, "status": "proposed", **{k: v for k, v in proposal.items() if k != "spec"}}
+            result = {"id": action_id, "status": "proposed", **{k: v for k, v in proposal.items() if k not in ("spec", "chart")}}
         root.update(output=result)
     tracer.flush()
     return result | {"traced": tracer.enabled}
