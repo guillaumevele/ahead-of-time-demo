@@ -179,14 +179,15 @@ heavily loaded by unrelated work at the time, and say nothing about the stack.
 
 ## MCP server: forecasts and trends as agent tools
 
-Prepared on 2026-12-03, before the event. `aot/mcp_server.py` exposes three tools to any MCP
-client (LibreChat, Claude Code, a Mistral agent):
+Prepared on 2026-12-03 and 04, before the event. `aot/mcp_server.py` exposes four tools to any
+MCP client (Mistral Vibe, LibreChat, Claude Code):
 
 | tool | what it returns |
 |---|---|
 | `list_series` | the series in `aot.raw`, their range, and a ready-to-use hourly query |
-| `trends(sql, period=24)` | slopes of the trend over 7 and 28 days, week-over-week change, strength and peak of the daily cycle, anomalies; each figure with its window |
-| `forecast(sql, horizon=24, season=168)` | Timestral q10 / q50 / q90 per step, and the seasonal-naive baseline to beat |
+| `trends(sql, period=None)` | slopes of the trend over 7 and 28 days, week-over-week change, strength and peak of the daily cycle (one day by default, whatever the step), anomalies; each figure with its window |
+| `forecast(sql, horizon=24, season=None)` | Timestral q10 / q50 / q90 per step, and the seasonal-naive baseline to beat (one week by default) |
+| `check_answer(answer, sql)` | the critic: recomputes the trends from `sql`, checks that every number, hour and date of the answer exists, and that none is mislabelled (an anomaly called the peak, a falling slope called a rise); Mistral adds notes on meaning if `MISTRAL_API_KEY` is set. Trend answers only, not forecast answers yet |
 
 The tools take SQL, never numbers copied by a model: the server fetches the data, every figure
 is computed in code (the STL decomposition and the Tukey outlier test run inside ClickHouse,
@@ -203,8 +204,11 @@ claude mcp add timestral -- uv run --directory "$PWD" python -m aot.mcp_server
 ```
 
 `tests/test_trends.py` checks the figures on synthetic series with a known answer (a ramp, a
-daily peak at a set hour, an injected spike); `tests/test_mcp_server.py` starts the server and
-calls it through the stdio protocol. Not tested: a LibreChat instance, and ClickHouse Cloud as a
+daily peak at a set hour, an injected spike, quarter-hourly data); `tests/test_critic.py` starts
+from Vibe's real answer of 2026-12-04 ("Le pic horaire atteint 61 760 MW", an anomaly called the
+peak); `tests/test_mcp_server.py` starts the server and calls it through the stdio protocol.
+The critic is advice the agent chooses to follow: only a pipeline that applies `check_answer` to
+the final text makes it a guarantee, as for the human approval. Not tested: a LibreChat instance, and ClickHouse Cloud as a
 data source (the server reads the embedded chDB only).
 
 ## What was not run / known limits

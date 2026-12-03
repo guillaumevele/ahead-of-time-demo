@@ -48,6 +48,12 @@ FIELD_RULES = [
     ("seasonality.peak_at", "hour of the peak of the average daily cycle", ("anomal", "creux", "trough")),
     ("seasonality.trough_at", "hour of the trough of the average daily cycle", ("pic", "peak", "maximum")),
 ]
+# Direction words: a figure from a signed field must not be described in the wrong direction.
+# Values are matched on their absolute value ("recule de 52,6" quotes -52.6), so the sign is checked here.
+SIGNED_FIELDS = ("per_day", "per_day_pct_of_level", "change_pct")  # path endings; window lengths are not signed
+UP_WORDS = ("progresse", "augmente", "hausse", "monte", "croît", "croit", "grimpe", "rises", "increase", "grows")
+DOWN_WORDS = ("recule", "baisse", "diminue", "descend", "chute", "décroît", "decroit", "recul", "falls", "decrease", "drops")
+
 # Slopes have no word rule: one sentence often quotes the 7-day and the 28-day slope together,
 # so "28" near a 7-day slope is not an error. Their meaning is left to the model review.
 MEANINGS = {
@@ -132,6 +138,7 @@ def _sentences(text: str) -> list[str]:
 def check(answer: str, result: dict) -> dict:
     """Deterministic review of `answer` against `result` (a tool output)."""
     numbers, hours, days = _known(result)
+    values = {path: v for v, path in numbers}
     claims, unmatched, mislabels = [], [], []
 
     for sentence in _sentences(_norm(answer)):
@@ -165,6 +172,24 @@ def check(answer: str, result: dict) -> dict:
                 rule = next((r for r in FIELD_RULES if _family(path).startswith(r[0])), None)
                 bad = [w for w in rule[2] if w in low] if rule else []
                 verdicts.append((path, rule, bad))
+            # Direction: the nearest direction word before the figure must match the sign of its field.
+            signed = [p for p in paths if p.endswith(SIGNED_FIELDS) and p in values]
+            if kind == "number" and signed:
+                before = low[: low.find(text.lower())] if text.lower() in low else low
+                ups = max((before.rfind(w) for w in UP_WORDS), default=-1)
+                downs = max((before.rfind(w) for w in DOWN_WORDS), default=-1)
+                said = "up" if ups > downs else "down" if downs > ups else None
+                if said and all((values[p] > 0) != (said == "up") and values[p] != 0 for p in signed):
+                    mislabels.append(
+                        {
+                            "sentence": sentence,
+                            "text": text,
+                            "field": signed[0],
+                            "field_means": f"signed value {values[signed[0]]}: the sentence says the opposite direction",
+                            "misleading_words": [w for w in (UP_WORDS if said == "up" else DOWN_WORDS) if w in before],
+                        }
+                    )
+                    continue
             if verdicts and all(bad for _, _, bad in verdicts):
                 path, rule, bad = verdicts[0]
                 mislabels.append(

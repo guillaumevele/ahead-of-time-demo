@@ -77,11 +77,23 @@ def test_server_reads_only_the_mistral_key_from_the_named_file(tmp_path, monkeyp
 
     f = tmp_path / ".env"
     f.write_text("OTHER_SECRET=nope\nMISTRAL_API_KEY='abc123'\n")
-    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
-    monkeypatch.delenv("OTHER_SECRET", raising=False)
+    # setenv first so monkeypatch records the variable and removes it after the test: a fake key
+    # left in the environment would reach the MCP server started by the next test file.
+    monkeypatch.setenv("MISTRAL_API_KEY", "x")
+    monkeypatch.delenv("MISTRAL_API_KEY")
+    monkeypatch.setenv("OTHER_SECRET", "x")
+    monkeypatch.delenv("OTHER_SECRET")
     monkeypatch.setenv("AOT_ENV_FILE", str(f))
     mcp_server._load_key_file()
     import os
 
     assert os.environ["MISTRAL_API_KEY"] == "abc123"
     assert "OTHER_SECRET" not in os.environ
+
+
+def test_the_wrong_direction_is_caught_and_the_right_one_passes(result):
+    wrong = VIBE_ANSWER.replace("recule de **52,6", "progresse de **52,6")
+    r = critic.check(wrong, result)
+    assert any(m["text"] == "52,6" and m["field"] == "trend_slope.7d.per_day" for m in r["mislabels"])
+    r = critic.check(VIBE_ANSWER.replace("Le pic horaire atteint", "Une anomalie : la consommation atteint"), result)
+    assert r["ok"], r["mislabels"]  # "recule de 52,6" on a negative slope is right

@@ -34,6 +34,8 @@ def seasonal_naive(context: np.ndarray, horizon: int, season: int) -> np.ndarray
 
     If that value is missing, look one more season back, and so on.
     """
+    if season < 1:
+        raise ValueError("season must be at least one step")  # season 0 would loop forever below
     context = np.asarray(context, dtype=float)
     n = len(context)
     out = np.full(horizon, np.nan)

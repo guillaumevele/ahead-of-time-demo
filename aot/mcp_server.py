@@ -67,7 +67,8 @@ _FORBIDDEN = re.compile(
 
 INSTRUCTIONS = """\
 Tools for forecasting and trend analysis on hourly series stored in ClickHouse.
-Before answering, pass your answer to check_answer with the same SQL, and fix what it flags.
+Before giving an answer about trends, pass it to check_answer with the same SQL, and fix what it
+flags. check_answer covers trend figures only: it does not know forecast figures yet.
 Every number comes from code: quote them, do not recompute them. Always say the
 window a figure was computed on. A forecast is a range (q10 to q90), not a single
 number, and it must be compared with the seasonal-naive baseline it returns.
@@ -189,6 +190,8 @@ def forecast(sql: str, horizon: int = 24, season: int | None = None) -> dict:
     future = pd.date_range(index[-1] + step, periods=horizon, freq=step)
     if season is None:
         season = int(round(pd.Timedelta(weeks=1) / step))
+    if not 1 <= season <= len(values):
+        raise ToolError(f"season must be between 1 and {len(values)} steps (the length of the series), got {season}")
     naive = F.seasonal_naive(values, horizon, season)
     rnd = lambda a: [None if np.isnan(x) else round(float(x), 3) for x in a]  # noqa: E731
     return {
@@ -206,7 +209,10 @@ def forecast(sql: str, horizon: int = 24, season: int | None = None) -> dict:
 
 @server.tool()
 def check_answer(answer: str, sql: str, period: int | None = None) -> dict:
-    """The critic: checks a written answer against the trend result of the same SQL.
+    """The critic: checks a written answer about trends against the trend result of the same SQL.
+
+    Trend figures only for now: an answer quoting a forecast (q10, q50, q90) would see those
+    figures reported as unmatched.
 
     Call it on your own answer before giving it. The server recomputes the trends
     from `sql` itself (it never trusts figures passed in), then:

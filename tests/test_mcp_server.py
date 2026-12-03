@@ -43,6 +43,7 @@ def test_tools_over_stdio():
         _session_calls,
         {
             "series": ("list_series", {}),
+            "season0": ("forecast", {"sql": LOAD, "horizon": 6, "season": 0}),
             "check": ("check_answer", {"answer": "Le pic horaire atteint 61 760 MW le 13 novembre à 07h00 UTC.", "sql": LOAD}),
             "trends": ("trends", {"sql": LOAD}),
             "forecast": ("forecast", {"sql": LOAD, "horizon": 24}),
@@ -54,6 +55,7 @@ def test_tools_over_stdio():
         },
     )
     assert out["tools"] == ["check_answer", "forecast", "list_series", "trends"]
+    assert out["season0"].is_error  # season 0 would loop forever in seasonal_naive
     ck = _payload(out["check"])
     assert ck["ok"] is False and ck["unmatched"] == [] and ck["mislabels"]
 
