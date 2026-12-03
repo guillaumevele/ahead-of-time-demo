@@ -179,14 +179,16 @@ heavily loaded by unrelated work at the time, and say nothing about the stack.
 
 ## MCP server: forecasts and trends as agent tools
 
-Prepared on 2026-12-03, before the event. `aot/mcp_server.py` exposes four tools to any
-MCP client (Mistral Vibe, LibreChat, Claude Code):
+Prepared on 2026-12-03, before the event. `aot/mcp_server.py` exposes five tools to any
+MCP client (Mistral Vibe, LibreChat, Claude Code). Each tool takes a series name ("paris_bike") or
+a SELECT of time and value:
 
 | tool | what it returns |
 |---|---|
 | `list_series` | the series in `aot.raw`, their range, and a ready-to-use hourly query |
 | `trends(sql, period=None)` | slopes of the trend over 7 and 28 days, week-over-week change, strength and peak of the daily cycle (one day by default, whatever the step), anomalies; each figure with its window |
 | `forecast(sql, horizon=24, season=None)` | Timestral q10 / q50 / q90 per step, and the seasonal-naive baseline to beat (one week by default) |
+| `propose_action(spec)` | records one proposal for a human: a quantity, a window or a threshold decision, described by a small spec (see below). It cannot approve or execute |
 | `check_answer(answer, sql)` | the critic: recomputes the trends from `sql`, checks that every number, hour and date of the answer exists, and that none is mislabelled (an anomaly called the peak, a falling slope called a rise); Mistral adds notes on meaning if `MISTRAL_API_KEY` is set. Trend answers only, not forecast answers yet |
 
 The tools take SQL, never numbers copied by a model: the server fetches the data, every figure
@@ -210,6 +212,27 @@ peak); `tests/test_mcp_server.py` starts the server and calls it through the std
 The critic is advice the agent chooses to follow: only a pipeline that applies `check_answer` to
 the final text makes it a guarantee, as for the human approval. Not tested: a LibreChat instance, and ClickHouse Cloud as a
 data source (the server reads the embedded chDB only).
+
+## Any decision, not only electricity
+
+`aot/decision.py` turns a forecast into one decision that a human approves. The decision is a small
+spec (`specs/*.toml`), so a team can write the one for its own subject in a minute:
+
+| kind | question it answers | reference computed by code |
+|---|---|---|
+| `quantity` | how much to prepare | the forecast quantile at cost of too few / (too few + too many) |
+| `window` | when to run something | the lowest (or highest) block of the median forecast |
+| `threshold` | act or not | whether the chosen quantile crosses the limit |
+
+```bash
+uv run python -m aot propose --spec specs/velo-renfort.toml   # Mistral proposes; nothing executes
+uv run python -m aot review <id>                              # a human types "approve <id>" in a terminal
+uv run python -m aot execute <id>                             # dry run only
+```
+
+The proposal records the gap with the reference, so the person approving sees it. Run for real on
+2026-12-03 with Mistral Large 4 on the three examples, then from Mistral Vibe through
+`propose_action` (76 s, recorded and waiting for a human).
 
 ## What was not run / known limits
 
