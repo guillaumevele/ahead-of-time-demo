@@ -82,3 +82,66 @@ def test_tools_over_stdio():
     assert "only a single SELECT" in message("write")  # the agent is told why, in one line
     # 100 points a minute apart, then one a year later: the grid is refused before it is built
     assert out["huge_grid"].is_error and "regular grid" in message("huge_grid")
+
+
+def test_a_failing_tracer_never_breaks_a_tool(monkeypatch):
+    from contextlib import contextmanager
+
+    from aot import mcp_server as m
+
+    class Boom:
+        enabled = True
+
+        @contextmanager
+        def observe(self, *a, **k):
+            raise RuntimeError("langfuse down")
+            yield
+
+        def flush(self):
+            raise RuntimeError("langfuse down")
+
+    monkeypatch.setattr(m, "_tracer", Boom())
+
+    @m.traced
+    def tool(x=1):
+        return {"x": x}
+
+    import pytest
+
+    # The tool body must still run; today an exception opening the observation would propagate.
+    try:
+        assert tool(x=2) == {"x": 2}
+    except RuntimeError:
+        pytest.fail("a tracing failure broke the tool")
+
+
+def test_a_tool_error_still_reaches_the_caller_when_traced(monkeypatch):
+    from contextlib import contextmanager
+
+    import pytest
+
+    from aot import mcp_server as m
+
+    class Quiet:
+        enabled = True
+        client = None
+
+        @contextmanager
+        def observe(self, *a, **k):
+            class O:
+                def update(self, **_):
+                    pass
+
+            yield O()
+
+        def flush(self):
+            pass
+
+    monkeypatch.setattr(m, "_tracer", Quiet())
+
+    @m.traced
+    def tool():
+        raise ValueError("bad query")
+
+    with pytest.raises(ValueError, match="bad query"):
+        tool()

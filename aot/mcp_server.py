@@ -16,7 +16,9 @@ Nothing is ever written to stdout outside the MCP protocol.
 from __future__ import annotations
 
 import argparse
+import atexit
 import functools
+import threading
 import os
 import re
 import sys
@@ -120,38 +122,78 @@ def _summary(name: str, out) -> dict:
     return out
 
 
+class _ToolFailed(Exception):
+    """Carries an exception raised by the tool itself through the tracing contexts."""
+
+    def __init__(self, exc: Exception):
+        self.exc = exc
+
+
 def traced(fn):
-    """Trace one tool call in Langfuse; a no-op when Langfuse keys are absent."""
+    """Trace one tool call in Langfuse; a no-op when Langfuse keys are absent.
+
+    A tracing failure never breaks the tool: if Langfuse fails before the tool runs, the tool
+    runs untraced; if it fails after, the result is returned anyway. The tool's own errors are
+    re-raised unchanged."""
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         t = tracer()
         if not t.enabled:
             return fn(*args, **kwargs)
-        import langfuse
-
+        ran, out = False, None
         try:
+            import langfuse
+
             with langfuse.propagate_attributes(session_id=SESSION_ID, trace_name=f"mcp.{fn.__name__}", tags=["aot-mcp"]):
                 with t.observe("tool", f"mcp.{fn.__name__}", input=kwargs) as obs:
                     try:
+                        ran = True
                         out = fn(*args, **kwargs)
                     except Exception as exc:
-                        obs.update(level="ERROR", status_message=str(exc).splitlines()[0][:300])
-                        raise
-                    obs.update(output=_summary(fn.__name__, out))
-                    if fn.__name__ == "check_answer":
-                        t.client.score_current_trace(
-                            name="critic_ok",
-                            value=1 if out.get("ok") else 0,
-                            data_type="BOOLEAN",
-                            comment=f"{len(out.get('unmatched', []))} figure(s) not found, "
-                            f"{len(out.get('mislabels', []))} mislabel(s)",
-                        )
+                        try:
+                            obs.update(level="ERROR", status_message=str(exc).splitlines()[0][:300])
+                        except Exception:
+                            pass
+                        raise _ToolFailed(exc) from exc
+                    try:
+                        obs.update(output=_summary(fn.__name__, out))
+                        if fn.__name__ == "check_answer":
+                            t.client.score_current_trace(
+                                name="critic_ok",
+                                value=1 if out.get("ok") else 0,
+                                data_type="BOOLEAN",
+                                comment=f"{len(out.get('unmatched', []))} figure(s) not found, "
+                                f"{len(out.get('mislabels', []))} mislabel(s)",
+                            )
+                    except Exception:
+                        pass
             return out
+        except _ToolFailed as failed:
+            raise failed.exc
+        except Exception:
+            # Langfuse itself failed. Never let that break the tool.
+            return out if ran else fn(*args, **kwargs)
         finally:
-            t.flush()
+            # Never block the tool on Langfuse: with Langfuse unreachable (school wifi), a
+            # synchronous flush added 5 s to every call (measured 03/12). Send in the background;
+            # whatever is still queued is sent at exit.
+            threading.Thread(target=_safe_flush, args=(t,), daemon=True).start()
 
     return wrapper
+
+
+def _safe_flush(t: TR.Tracer) -> None:
+    try:
+        t.flush()
+    except Exception:
+        pass  # tracing must never break a tool
+
+
+@atexit.register
+def _flush_at_exit() -> None:
+    if _tracer is not None and _tracer.enabled:
+        _safe_flush(_tracer)
 
 
 def store() -> Store:
