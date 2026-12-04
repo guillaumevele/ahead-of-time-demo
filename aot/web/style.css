@@ -58,25 +58,25 @@ h1 { font-size: 1.5em; font-weight: 600; letter-spacing: -.022em; line-height: 1
 
 #borne { position: absolute; transform: translate(-100%, -50%); background: var(--ink); color: var(--fond); border-radius: 99px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; padding: .42em .8em .46em; white-space: nowrap; }
 #borne.fin { transform: translateY(-50%); background: none; padding: 0; font-size: 3.4em; font-weight: 700; letter-spacing: -.045em; }
-#temps { position: absolute; left: 0; right: 0; bottom: 23.4vh; height: 1.4em; font-size: .86em; color: var(--gris); }
+#temps { position: absolute; left: 0; right: 0; bottom: 23.4vh; height: 1.4em; font-size: .95em; color: var(--gris); }
 #temps span { position: absolute; transform: translateX(-50%); }
 
 .compte { position: absolute; right: var(--marge); text-align: right; line-height: 1; }
 .compte b { display: block; font-size: 3.4em; font-weight: 700; letter-spacing: -.045em; font-variant-numeric: tabular-nums; line-height: .9; }
-.compte span { display: block; font-weight: 500; margin-top: .4em; }
+.compte span { display: block; font-size: 1.12em; font-weight: 500; margin-top: .4em; }
 #haut { top: 13vh; color: var(--manque); }
 #bas { bottom: 28vh; color: #0058b8; }
 
 #limite, #limite-label { position: absolute; opacity: 0; width: 1px; height: 1px; overflow: hidden; }
 
 footer { flex: none; height: 21.5vh; margin-top: 33vh; display: flex; justify-content: space-between; align-items: flex-start; gap: 2.2em; padding-top: 1.6vh; }
-#phrases { display: grid; gap: .3em; flex: 1; font-size: 1.08em; color: var(--gris); }
+#phrases { display: grid; gap: .22em; flex: 1; font-size: 1.1em; line-height: 1.28; color: var(--gris); }
 #phrase1 { font-size: 1.4em; font-weight: 600; letter-spacing: -.022em; line-height: 1.2; text-wrap: balance; color: var(--ink); }
 #retour { justify-self: start; padding: 0; color: #0066cc; }
 #retour:hover { text-decoration: underline; text-underline-offset: .2em; }
-body:not(.essai) #retour, body.essai #phrase3 { display: none; }
+body:not(.essai) #retour { display: none; }
 #gestes { display: grid; grid-template-columns: auto auto; gap: .75em .7em; text-align: center; }
-#gestes p { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: .9em; color: var(--gris); }
+#gestes p { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: .96em; color: var(--gris); }
 body:not([data-state="question"]) #gestes { display: none; }
 
 #coche { display: none; width: 4.3em; flex: none; fill: none; stroke: #30d158; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -135,7 +135,7 @@ body[data-state="fait"] #coche { display: block; }
   :root { --place: 61; --haut: 15; }
   body { font-size: 16px; }
   header { gap: 1em; padding-top: 20px; }
-  #rang, #gestes p, #phrase3 { display: none; }
+  #rang, #gestes p { display: none; }
   h1 { font-size: 1.3em; }
   #decision { flex-direction: column-reverse; align-items: flex-start; gap: .9em; }
   #chiffre { align-self: flex-start; }
@@ -149,7 +149,7 @@ body[data-state="fait"] #coche { display: block; }
   #borne { font-size: .9em; }
   #borne.fin { font-size: 2em; }
   footer { height: 30vh; margin-top: 34vh; flex-direction: column; gap: 1em; padding: 0 0 22px; }
-  #phrases { font-size: 1em; align-content: start; }
+  #phrases { font-size: .95em; align-content: start; }
   #phrase1 { font-size: 1.15em; }
   #gestes { width: 100%; grid-template-columns: 1fr 1fr; margin-top: auto; }
   #coche { width: 2.6em; }
