@@ -163,7 +163,7 @@ function grains(m) {
     G.from = m.best.map((b, i) => [((b + m.len / 2) / m.H) * G.x1, G.y(m.futures[i][b + (m.len >> 1)])]);
     return;
   }
-  const room = G.W - G.x1 - 26, ys = m.end.map(G.y);
+  const room = G.W - G.x1 - 10 - parseFloat(getComputedStyle(document.querySelector("main")).paddingRight), ys = m.end.map(G.y);
   for (let g = 8; g >= 2; g -= 0.25) {
     const rows = new Map(); let widest = 0;
     const land = ys.map((y) => { const r = Math.round((y - G.line) / g - 0.5), k = rows.get(r) || 0; rows.set(r, k + 1); widest = Math.max(widest, k + 1); return [k, r]; });
@@ -379,7 +379,7 @@ function show(p, enter = false) {
   state.id = p?.id ?? null; state.run = null; state.anim = null;
   $("suite").hidden = true; body.classList.remove("essai");
   const pending = state.list.filter((q) => q.status === "proposed");
-  $("pages").hidden = !state.list.length; $("arrivee").hidden = true;
+  $("pages").hidden = !state.list.length || (state.list.length === 1 && !!p); $("arrivee").hidden = true;
   if (!p) {
     state.model = null; body.dataset.state = "attente";
     text("question", "Pas de nouvelle proposition pour l'instant"); text("chiffre", "Rien à décider"); precise("", "");
@@ -576,6 +576,7 @@ async function poll() {
       if (fresh.length && (!p || (p.status !== "proposed" && !$("feuille").open))) show(fresh[0], true);
       else if (fresh.length) $("arrivee").hidden = false;
       else if (p && !state.verdict && p.status !== "proposed" && !$("feuille").open) show(p); // decided elsewhere
+      if (state.list.length > 1) $("pages").hidden = false;
       if (p) text("rang", `${state.list.indexOf(current()) + 1} sur ${state.list.length}`);
     }
   } catch { /* the terminal was closed: keep what is on screen */ }
