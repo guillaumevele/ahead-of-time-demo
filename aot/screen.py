@@ -179,7 +179,10 @@ class _Handler(BaseHTTPRequestHandler):
         if not target.is_relative_to(WEB) or not target.is_file():
             return self._json(404, {"error": "not found"})
         kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-        self._send(200, target.read_bytes(), kind + ("; charset=utf-8" if kind.startswith("text/") else ""))
+        page = target.read_bytes()
+        if target.name == "index.html" and os.environ.get("AOT_LANG") == "en":
+            page = page.replace(b'lang="fr"', b'lang="en"', 1)
+        self._send(200, page, kind + ("; charset=utf-8" if kind.startswith("text/") else ""))
 
     def do_POST(self) -> None:
         if not self._local():
@@ -245,6 +248,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 class Screen(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # the page asks for all its files at once; with 5, the last one was refused
 
     def __init__(self, port: int, announce: Callable[[str], None], db: Path | str = DEFAULT_DB_PATH,
                  receipts: Path | None = None):

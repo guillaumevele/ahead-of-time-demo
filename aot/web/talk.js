@@ -84,7 +84,7 @@ function ideas() {
   if (out.length < 2 && p?.kind === "quantity" && p.chart.step_seconds < DAY) out.push(`Combien ${/^[aeiouyhéèêâîô]/i.test(p.spec.unit) ? "d'" : "de "}${p.spec.unit} dans les 7 prochains jours ?`);
   box.replaceChildren(...out.map((t) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = t; b.onclick = () => say(t);
+    b.type = "button"; b.textContent = t; b.onclick = () => say(b.textContent);
     return b;
   }));
 }

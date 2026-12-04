@@ -41,7 +41,7 @@ const clean = (s) => s.replace(/\s+(de|du|entre|from)\s+\d{4}-\d\d-\d\dT\S+\s+(Ã
 function question(p, d) {
   if (d.times[0].getTime() + p.chart.step_seconds * 1000 > Date.now()) return p.subject;
   const when = d.span.startsWith("du ") ? d.span : `le ${d.span}`;
-  return p.subject.replace(/\s*(pour|sur|dans|des|pendant)?\s*(les)?\s*(\d+\s+prochaine?s|prochaine?s(\s+\d+)?)\s+(jours|heures|semaines)/i, ` ${when}`);
+  return p.subject.replace(/(for|over|in|during)? ?the next \d+ (hours|days|weeks)/i, when).replace(/\s*(pour|sur|dans|des|pendant)?\s*(les)?\s*(\d+\s+prochaine?s|prochaine?s(\s+\d+)?)\s+(jours|heures|semaines)/i, ` ${when}`);
 }
 
 /* ---------- the thousand futures ---------- */

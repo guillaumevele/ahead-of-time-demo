@@ -113,6 +113,8 @@ Every proposal carries its own test: up to 12 past periods, hidden from the fore
 the week before). The page says when the rule wins. `unseen` is true when all of them are later than the publication
 of the model. This is not the preregistered study above.
 
+The page speaks French; `AOT_LANG=en uv run python -m aot screen` shows it in English.
+
 ```bash
 uv run python -m aot add my-export.csv       # the same from a terminal
 uv run python -m aot.unseen paris_bike 24    # the test alone, on any series
