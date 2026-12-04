@@ -219,6 +219,10 @@ class Screen(ThreadingHTTPServer):
         self.db, self.receipts, self.code = db, receipts, OneTimeCode(announce)
         self.reading, self.propose_again = threading.Lock(), propose_again
 
+    def handle_error(self, request, client_address) -> None:
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # a closed tab must not cover the code in the terminal
+            super().handle_error(request, client_address)
+
 
 def main(port: int) -> int:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
