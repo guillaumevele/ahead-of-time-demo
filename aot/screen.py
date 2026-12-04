@@ -267,7 +267,7 @@ class _Handler(BaseHTTPRequestHandler):
             return 200, None
         if body.get("verdict") == "reject" and self._mine():  # a refusal starts nothing
             return 200, None
-        if how == "app":
+        if how == "app" and self._mine():  # the code alone is not enough: the screen must be known too
             return (200, None) if self.server.app.check(body.get("code", "")) else (401, {"error": "wrong code", "field": "code"})
         if how in (None, "code") and code.use(body.get("code", "")):
             return 200, None

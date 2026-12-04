@@ -103,7 +103,7 @@ class Passkeys:
 class Authenticator:
     """Google Authenticator and the like: a new code every 30 seconds (RFC 6238), each one used once."""
 
-    def __init__(self, path: Path = Path(os.environ.get("AOT_AUTHENTICATOR", ROOT / ".authenticator.json"))):
+    def __init__(self, path: Path = Path(os.environ.get("AOT_AUTHENTICATOR", Path.home() / ".config" / "aot" / "authenticator.json"))):
         self.path, self._new, self._last, self._wrong, self._lock = path, "", 0, 0, threading.Lock()
 
     def secret(self) -> str:
@@ -137,6 +137,7 @@ class Authenticator:
                 if s > self._last and hmac.compare_digest(self.at(secret, s), "".join(c for c in str(typed) if c.isdigit())):
                     self._last, self._wrong = s, 0
                     if not known:
+                        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                         self.path.touch(mode=0o600)
                         self.path.write_text(json.dumps({"secret": secret}), encoding="utf-8")
                     return True

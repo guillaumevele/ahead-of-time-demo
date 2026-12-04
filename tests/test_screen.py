@@ -116,3 +116,11 @@ def test_a_refusal_needs_no_proof_on_a_known_screen(running):
     body = {"id": action_id, "verdict": "reject", "operator": "alice", "how": "hold", "reason": "non"}
     assert call(server, "/api/decide", body)[0] == 401
     assert call(server, "/api/decide", body, **{"X-Device": server.device})[0] == 200
+
+
+def test_an_authenticator_code_counts_only_on_a_known_screen(running, monkeypatch):
+    server, _, action_id = running
+    monkeypatch.setattr(server.app, "check", lambda code: True)
+    body = {"id": action_id, "verdict": "approve", "operator": "alice", "how": "app", "code": "123456"}
+    assert call(server, "/api/decide", body)[0] == 401
+    assert call(server, "/api/proposals")[1]["proposals"][0]["status"] == "proposed"
