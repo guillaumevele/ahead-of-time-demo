@@ -1,4 +1,81 @@
 date,kind,label
+2018-01-01,jour férié,1er janvier
+2018-04-02,jour férié,Lundi de Pâques
+2018-05-01,jour férié,1er mai
+2018-05-08,jour férié,8 mai
+2018-05-10,jour férié,Ascension
+2018-05-21,jour férié,Lundi de Pentecôte
+2018-07-14,jour férié,14 juillet
+2018-08-15,jour férié,Assomption
+2018-11-01,jour férié,Toussaint
+2018-11-11,jour férié,11 novembre
+2018-12-25,jour férié,Jour de Noël
+2019-01-01,jour férié,1er janvier
+2019-04-22,jour férié,Lundi de Pâques
+2019-05-01,jour férié,1er mai
+2019-05-08,jour férié,8 mai
+2019-05-30,jour férié,Ascension
+2019-06-10,jour férié,Lundi de Pentecôte
+2019-07-14,jour férié,14 juillet
+2019-08-15,jour férié,Assomption
+2019-11-01,jour férié,Toussaint
+2019-11-11,jour férié,11 novembre
+2019-12-25,jour férié,Jour de Noël
+2020-01-01,jour férié,1er janvier
+2020-04-13,jour férié,Lundi de Pâques
+2020-05-01,jour férié,1er mai
+2020-05-08,jour férié,8 mai
+2020-05-21,jour férié,Ascension
+2020-06-01,jour férié,Lundi de Pentecôte
+2020-07-14,jour férié,14 juillet
+2020-08-15,jour férié,Assomption
+2020-11-01,jour férié,Toussaint
+2020-11-11,jour férié,11 novembre
+2020-12-25,jour férié,Jour de Noël
+2021-01-01,jour férié,1er janvier
+2021-04-05,jour férié,Lundi de Pâques
+2021-05-01,jour férié,1er mai
+2021-05-08,jour férié,8 mai
+2021-05-13,jour férié,Ascension
+2021-05-24,jour férié,Lundi de Pentecôte
+2021-07-14,jour férié,14 juillet
+2021-08-15,jour férié,Assomption
+2021-11-01,jour férié,Toussaint
+2021-11-11,jour férié,11 novembre
+2021-12-25,jour férié,Jour de Noël
+2022-01-01,jour férié,1er janvier
+2022-04-18,jour férié,Lundi de Pâques
+2022-05-01,jour férié,1er mai
+2022-05-08,jour férié,8 mai
+2022-05-26,jour férié,Ascension
+2022-06-06,jour férié,Lundi de Pentecôte
+2022-07-14,jour férié,14 juillet
+2022-08-15,jour férié,Assomption
+2022-11-01,jour férié,Toussaint
+2022-11-11,jour férié,11 novembre
+2022-12-25,jour férié,Jour de Noël
+2023-01-01,jour férié,1er janvier
+2023-04-10,jour férié,Lundi de Pâques
+2023-05-01,jour férié,1er mai
+2023-05-08,jour férié,8 mai
+2023-05-18,jour férié,Ascension
+2023-05-29,jour férié,Lundi de Pentecôte
+2023-07-14,jour férié,14 juillet
+2023-08-15,jour férié,Assomption
+2023-11-01,jour férié,Toussaint
+2023-11-11,jour férié,11 novembre
+2023-12-25,jour férié,Jour de Noël
+2024-01-01,jour férié,1er janvier
+2024-04-01,jour férié,Lundi de Pâques
+2024-05-01,jour férié,1er mai
+2024-05-08,jour férié,8 mai
+2024-05-09,jour férié,Ascension
+2024-05-20,jour férié,Lundi de Pentecôte
+2024-07-14,jour férié,14 juillet
+2024-08-15,jour férié,Assomption
+2024-11-01,jour férié,Toussaint
+2024-11-11,jour férié,11 novembre
+2024-12-25,jour férié,Jour de Noël
 2025-01-01,jour férié,1er janvier
 2025-04-21,jour férié,Lundi de Pâques
 2025-05-01,jour férié,1er mai
@@ -21,3 +98,14 @@ date,kind,label
 2026-11-01,jour férié,Toussaint
 2026-11-11,jour férié,11 novembre
 2026-12-25,jour férié,Jour de Noël
+2027-01-01,jour férié,1er janvier
+2027-03-29,jour férié,Lundi de Pâques
+2027-05-01,jour férié,1er mai
+2027-05-06,jour férié,Ascension
+2027-05-08,jour férié,8 mai
+2027-05-17,jour férié,Lundi de Pentecôte
+2027-07-14,jour férié,14 juillet
+2027-08-15,jour férié,Assomption
+2027-11-01,jour férié,Toussaint
+2027-11-11,jour férié,11 novembre
+2027-12-25,jour férié,Jour de Noël

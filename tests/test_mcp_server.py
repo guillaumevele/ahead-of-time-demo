@@ -26,7 +26,7 @@ async def _session_calls(calls):
         command=sys.executable,
         args=["-m", "aot.mcp_server"],
         cwd=str(ROOT),
-        env={**os.environ, "HF_HUB_OFFLINE": "1"},
+        env={**os.environ, "HF_HUB_OFFLINE": "1", "AOT_KIT": "/nowhere"},
     )
     out = {}
     async with stdio_client(params) as (read, write):

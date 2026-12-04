@@ -12,6 +12,8 @@ step = "day"
 agg = "sum"
 tz = "Europe/Paris"
 empty = "zero"
+about = "pains vendus par jour"   # ce que ça compte, pour l'agent
+unit = "pains"
 
 # Une requête en lecture seule sur ClickHouse Cloud
 [[source]]

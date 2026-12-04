@@ -1,0 +1,71 @@
+"""Unknown data become a decision, and the forecast is tested on them."""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from aot import forecast as F, intake, sources, unseen
+from aot.store import Store
+
+
+@pytest.fixture()
+def kit(monkeypatch, tmp_path):
+    monkeypatch.setattr(sources, "KIT", tmp_path)
+    return tmp_path
+
+
+def french_sales(path):
+    days = pd.date_range("2026-03-01", "2026-12-03")
+    rows = [(d.strftime("%d/%m/%Y"), shop, 100 + 20 * (d.weekday() > 4), "12,50") for d in days for shop in ("Lyon", "Paris")]
+    pd.DataFrame(rows, columns=["Date", "Magasin", "Qté", "Prix"]).to_csv(path, sep=";", index=False, encoding="utf-8-sig")
+
+
+def test_a_french_file_is_understood_and_loaded(kit):
+    french_sales(kit / "Ventes (3).csv")
+    path = intake.keep("Ventes (3).csv", (kit / "Ventes (3).csv").read_bytes())
+    said = {"value": "Qté", "agg": "sum", "unit": "pains", "about": "pains vendus", "question": "les 7 prochains jours", "action": "préparer {value} pains"}
+    source, spec = intake.add({"file": str(path)}, "Ventes (3)", lambda m: json.dumps(said))
+    assert (source["time"], source["value"], source["step"]) == ("Date", "Qté", "day")
+    assert spec["question"] == "Combien de pains prévoir pour les 7 prochains jours ?" and spec["horizon"] == 7
+    store = Store()
+    try:
+        (report,) = sources.load(store)
+        df = store.session.query(f"SELECT max(value) AS m FROM aot.raw WHERE series = '{source['name']}'", "DataFrame")
+    finally:
+        store.close()
+    assert "error" not in report and df.m[0] == 240
+
+
+def test_a_column_that_does_not_exist_is_never_used(kit):
+    french_sales(kit / "v.csv")
+    source, _ = intake.add({"file": str(kit / "v.csv")}, "v", lambda m: json.dumps({"value": "Chiffre secret"}))
+    assert source["value"] in ("Qté", "Prix")
+
+
+def test_data_without_dates_say_so_and_odd_files_are_refused(kit):
+    (kit / "x.csv").write_text("a,b\nx,1\ny,2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="dates"):
+        intake.add({"file": str(kit / "x.csv")}, "x", lambda m: "{}")
+    for name in ("run.sh", "../../a.py", "page.html"):
+        with pytest.raises(ValueError):
+            intake.keep(name, b"x")
+    assert intake.keep("../../évasion.csv", b"x").parent == kit
+
+
+def test_the_forecast_is_tested_on_hidden_periods_only(monkeypatch):
+    seen = []
+
+    def fake(context, horizon):
+        seen.append(len(context))
+        m = np.full(horizon, float(np.nanmean(context)))
+        return F.QuantileForecast(np.array([0.1, 0.5, 0.9]), np.stack([m - 99, m, m + 99], axis=1))
+
+    monkeypatch.setattr(F, "timestral_forecast", fake)
+    t = pd.date_range("2026-09-01", "2026-12-01", freq="h", tz="UTC")
+    y = pd.Series(100 + np.random.default_rng(1).normal(0, 10, len(t)), index=t)
+    out = unseen.score(y, 24)
+    assert out["unseen"] and out["periods"] == 12 and seen == [len(y) - k * 24 for k in range(12, 0, -1)]
+    assert 0.1 < out["gain"] < 0.5  # the mean beats copying noise
+    assert unseen.score(y.iloc[:100], 24) is None

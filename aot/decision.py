@@ -45,6 +45,7 @@ import numpy as np
 import pandas as pd
 
 from . import forecast as F
+from . import unseen
 from .store import Store, check_select, regular_series, series_sql
 from .tracing import Tracer, require
 
@@ -305,6 +306,9 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             fc = F.timestral_forecast(y.to_numpy(), spec["horizon"])
             table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
             obs.update(output=table.to_dict("records"))
+        with tracer.observe("tool", "backtest", input={"horizon": spec["horizon"]}) as obs:
+            tested = unseen.score(y, spec["horizon"])  # on the same data, hidden periods
+            obs.update(output=tested)
         context, told = None, ""
         if note:
             from . import note as N
@@ -341,7 +345,7 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             result = {"id": action_id, "status": "invalid", "reason": reason}
         else:
             proposal |= {"llm_model": os.environ.get("MISTRAL_MODEL", "mistral-large-4"), "action": spec["name"], "kind": spec["kind"], "spec": spec,
-                         "forecast_model": F.MODEL_ID, "trace_id": trace_id, "chart": chart(y, fc)}
+                         "forecast_model": F.MODEL_ID, "trace_id": trace_id, "chart": chart(y, fc), "tested": tested}
             if context:
                 proposal["context"] = context
             store.log_event(action_id, "proposed", "agent:mistral", proposal)

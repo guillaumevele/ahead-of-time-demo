@@ -58,8 +58,11 @@ aside { grid-area: 1 / 1; padding: 4.4vh 0 0 clamp(20px, 2.2vw, 44px); min-heigh
 #liste [aria-current] strong { color: var(--accent); }
 [data-style="sobre"][data-state="fait"][data-vue="decider"] #liste [aria-current] strong { color: var(--craie); } /* dark ground */
 
-#style { margin-top: auto; justify-self: start; align-self: flex-start; font-size: .88em; color: var(--doux); text-decoration: underline; text-underline-offset: .22em; padding-bottom: 1em; }
-#style:hover { color: var(--craie); }
+#ajouter { margin-top: auto; }
+:is(#ajouter, #style) { align-self: flex-start; font-size: .88em; color: var(--doux); text-decoration: underline; text-underline-offset: .22em; }
+#style { margin-top: -2vh; padding-bottom: 1em; }
+#depot { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: var(--accent); color: var(--sur-accent); font-size: 4em; font-weight: 800; letter-spacing: -.04em; pointer-events: none; }
+:is(#ajouter, #style):hover { color: var(--craie); }
 
 /* ---------- the decision ---------- */
 

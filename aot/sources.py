@@ -13,6 +13,8 @@
     dayfirst = true                  # optional: 03/09/2026 is 3 September (asked only if ambiguous)
     empty = "zero"                   # optional: a step without rows is 0 ("zero") or missing ("missing", default)
     where = "magasin = 12"           # optional, a ClickHouse condition (files only)
+    about = "ventes du magasin"      # optional: what it counts, for the agent
+    unit = "pains"                   # optional
 
     [[source]]
     name = "demande"
@@ -33,6 +35,7 @@ write (checked on 2026-12-03: CREATE TABLE refused, and a query cannot lift the 
 from __future__ import annotations
 
 import io
+import json
 import os
 import sys
 import tomllib
@@ -44,9 +47,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from .store import _SERIES_NAME, ROOT, Store
+from .store import _SERIES_NAME, MAX_POINTS, ROOT, Store
 
 DEFAULT_PATH = ROOT / "sources.toml"
+KIT = Path(os.environ.get("AOT_KIT", ROOT / "data" / "kit"))  # data dropped on the page, see aot/intake.py
 STEPS = {"hour": "h", "day": "D", "week": "W-MON"}  # fixed lengths only: forecasting needs a regular step
 AGGS = {"sum": "sum", "avg": "mean", "max": "max", "min": "min", "count": "count"}
 CLOUD_ROWS = 2_000_000
@@ -55,9 +59,11 @@ CLOUD_TIMEOUT = 45  # an idle ClickHouse Cloud service took 28 s to wake up on 2
 
 def read_config(path: Path | str | None = None) -> list[dict]:
     p = Path(path) if path else Path(os.environ.get("AOT_SOURCES", DEFAULT_PATH))
-    if not p.exists():
-        return []
-    sources = tomllib.loads(p.read_text(encoding="utf-8")).get("source", [])
+    sources = tomllib.loads(p.read_text(encoding="utf-8")).get("source", []) if p.exists() else []
+    if path is None:
+        taken = {s.get("name") for s in sources}  # what a person wrote in sources.toml wins
+        dropped = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(KIT.glob("*.source.json"))]
+        sources += [s for s in dropped if s.get("name") not in taken]
     for s in sources:
         check_source(s)
     names = [s["name"] for s in sources]
@@ -217,7 +223,7 @@ def load(store: Store, path: Path | str | None = None) -> list[dict]:
             if s.get("cloud_sql") and cloud_down:
                 raise ValueError(f"skipped: ClickHouse Cloud did not answer ({cloud_down})")
             df = _read_file(store, s) if s.get("file") else _read_cloud(s)
-            y = to_series(df, s).dropna()
+            y = to_series(df, s).iloc[-(MAX_POINTS - 24):].dropna()  # years of hours: the latest ones are enough
             rows = pd.DataFrame(  # noqa: F841 - read by chDB through the Python() table function
                 {"series": s["name"], "ts": y.index.tz_convert("UTC").tz_localize(None).astype("datetime64[s]"),
                  "value": y.to_numpy()}

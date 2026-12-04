@@ -30,7 +30,8 @@ MAX_TEXT = 2000
 SORT = """You are the assistant of a decision page. A person writes one sentence. Answer with ONE JSON object, in the person's language:
 {"do": "note"}  they report something that will happen (a holiday, a strike, a closure), with no question.
 {"do": "decide", "series": "...", "horizon": 24, "unit": "...", "kind": "quantity", "question": "...", "action": "..."}
-  they ask for a forecast or a decision that is not the one on the page: another series, another length of time.
+  they ask for a forecast or a decision that is not the one on the page: another series, another length of time, or the same one
+  with another cost, kind or limit (then keep the series, horizon, unit and question of the page).
   Only if a listed series counts exactly what they ask about. Otherwise use "answer" and say what the data counts.
   series: one of the listed names. horizon: in steps of that series. kind: "quantity" (how much; add cost_under and cost_over, 1 and 1 unless
   they say what costs more; aggregate "sum" for a total, "max" for a peak), "window" (when; add duration in steps and objective "min" or "max"),
@@ -74,7 +75,7 @@ def decision_facts(p: dict | None) -> dict:
     spec, ch = p["spec"], p["chart"]
     local = pd.DatetimeIndex(pd.to_datetime(ch["future"]["time"], utc=True))
     local = local.tz_convert(N.TZ) if ch["step_seconds"] < 86400 else local
-    facts = {"question": p["subject"], "proposal": p["decision"], "day": f"{N.DAYS[local[0].weekday()]} {local[0]:%Y-%m-%d}", "unit": spec["unit"]}
+    facts = {"series": spec["series_sql"][:80], "horizon": spec["horizon"], "kind": p["kind"], "question": p["subject"], "proposal": p["decision"], "day": f"{N.DAYS[local[0].weekday()]} {local[0]:%Y-%m-%d}", "unit": spec["unit"]}
     q, levels = np.array(ch["future"]["quantiles"], float), ch["future"]["levels"]
     if p["kind"] == "quantity":
         total = q.sum(axis=0) if spec["aggregate"] == "sum" else q.max(axis=0)
@@ -90,6 +91,9 @@ def decision_facts(p: dict | None) -> dict:
             facts["same_hours_one_week_before"] = round(sum(ch["same_time_last_week"]))
     else:
         facts["simple_rule"] = p["reference"]
+    if t := p.get("tested"):
+        facts["tested_on_hidden_periods"] = {"periods": t["periods"], "result": f"the forecast makes {abs(round(t['gain'] * 100))} % {'less' if t['gain'] >= 0 else 'more'} error than copying the week before",
+                                             "the_model_could_not_have_seen_them": t["unseen"]}
     if c := p.get("context"):
         facts["team_message"] = {"words": c["quote"], "before_the_message": round(c["before"].get("value", 0)),
                                  "change": f"{round(abs(c['factor'] - 1) * 100)} % {'less' if c['factor'] < 1 else 'more'}",
@@ -127,8 +131,9 @@ def _spec(a: dict, known: dict) -> dict:
         raise ValueError(f"je connais ces données : {', '.join(known)}")
     spec = {k: a[k] for k in ("horizon", "unit", "kind", "question", "action", "cost_under", "cost_over", "aggregate",
                               "duration", "objective", "threshold", "above", "level") if a.get(k) is not None}
-    if a["series"] in UNITS:
-        spec["unit"] = UNITS[a["series"]]
+    units = UNITS | {s["name"]: s["unit"] for s in read_config() if s.get("unit")}
+    if a["series"] in units:
+        spec["unit"] = units[a["series"]]
     return D.validate_spec(spec | {"name": f"{a['series']}-{a.get('kind')}".replace("_", "-"), "series_sql": a["series"]})
 
 

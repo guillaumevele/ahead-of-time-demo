@@ -27,5 +27,5 @@ de la Voirie et des Déplacements.
 (2025-11-04 to 2026-12-03, 9355 rows, same licence), downloaded on 2026-12-04. It is used by
 `aot/note.py` only, never by the preregistered backtest.
 
-`events.csv` lists the French public holidays of 2025 and 2026 (date, kind, label), from
+`events.csv` lists the French public holidays from 2018 to 2027 (date, kind, label), from
 https://calendrier.api.gouv.fr/jours-feries/, under the Licence Ouverte v2.0 (Etalab).

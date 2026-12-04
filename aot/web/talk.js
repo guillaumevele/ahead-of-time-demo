@@ -55,8 +55,9 @@ for (const b of document.querySelectorAll("#onglets button")) b.addEventListener
 /* ---------- one line at a time from the agent ---------- */
 
 async function* lines(path, body) {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(r.status === 409 ? "Je finis d'abord ma réponse." : "");
+  const file = body instanceof Blob;
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": file ? "application/octet-stream" : "application/json" }, body: file ? body : JSON.stringify(body) });
+  if (!r.ok) throw new Error(r.status === 409 ? "Je finis d'abord ma réponse." : file ? (await r.json()).error : "");
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let rest = "";
   for (let m; !(m = await reader.read()).done;) {
@@ -68,7 +69,7 @@ async function* lines(path, body) {
 
 /* ---------- talking ---------- */
 
-const STEPS = { think: "Je réfléchis.", forecast: "Je regarde les mille futurs.", read: "Je lis le message de l'équipe.",
+const STEPS = { data: "Je lis tes données.", think: "Je réfléchis.", forecast: "Je regarde les mille futurs.", read: "Je lis le message de l'équipe.",
   compare: "Je cherche des jours comparables.", decide: "Je prépare une proposition." };
 const parole = (said, asked = "") => { text("dit", said); text("demande", asked); };
 const grow = () => { const t = $("phrase"); t.rows = Math.min(5, t.value.split("\n").length); };
@@ -77,10 +78,10 @@ const grow = () => { const t = $("phrase"); t.rows = Math.min(5, t.value.split("
 function ideas() {
   const p = current(), box = $("idees"), out = document.body.dataset.vue === "memo" ? ["Que faut-il retenir ?"] : [];
   if (!out.length && p?.kind === "quantity" && p.status === "proposed") {
-    if (!p.context) out.push("Demain c'est férié.");
+    if (!p.context) out.push(p.spec.series_sql.includes("paris_bike") || p.spec.cost_under !== p.spec.cost_over ? "Demain c'est férié." : "En manquer coûte 5 fois plus.");
     out.push(`Pourquoi ${num(p.value)} ?`);
   }
-  if (out.length < 2) out.push("Combien de vélos dans les 7 prochains jours ?");
+  if (out.length < 2 && p?.kind === "quantity" && p.chart.step_seconds < DAY) out.push(`Combien ${/^[aeiouyhéèêâîô]/i.test(p.spec.unit) ? "d'" : "de "}${p.spec.unit} dans les 7 prochains jours ?`);
   box.replaceChildren(...out.map((t) => {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = t; b.onclick = () => say(t);
@@ -88,16 +89,16 @@ function ideas() {
   }));
 }
 
-async function say(words) {
+async function say(words, file = null) {
   words = words.trim();
   if (!words || Ronron.busy || $("envoi-phrase").disabled) return;
   const send = $("envoi-phrase");
   send.disabled = true; $("phrase").value = ""; grow(); $("idees").replaceChildren();
-  parole(STEPS.think, words); busy(true);
+  parole(file ? STEPS.data : STEPS.think, words); busy(true);
   try {
     let end = null;
-    for await (const x of lines("/api/ask", { id: state.id || "", text: words })) {
-      if (x.step) { parole(STEPS[x.step] || STEPS.think, words); Ronron.step(x.step); }
+    for await (const x of file ? lines(`/api/data?name=${encodeURIComponent(file.name)}`, file) : lines("/api/ask", { id: state.id || "", text: words })) {
+      if (x.step) { parole(STEPS[x.step] || STEPS.think, words); Ronron.step(x.step === "data" ? "read" : x.step); }
       if (x.end) end = x.end;
     }
     if (!end) throw new Error("");
@@ -105,7 +106,7 @@ async function say(words) {
       await load(); state.list.forEach((p) => state.seen.add(p.id));
       const p = state.list.find((q) => q.id === end.id), before = p.context?.before?.value;
       tab("decider"); show(p, true);
-      parole(before === undefined ? "Voici ma proposition. C'est toi qui décides." : `Je passe de ${num(before)} à ${num(p.value)}. C'est toi qui décides.`, words);
+      parole(end.data ? `J'ai compris : ${end.data}. Voici une première proposition.` : before === undefined ? "Voici ma proposition. C'est toi qui décides." : `Je passe de ${num(before)} à ${num(p.value)}. C'est toi qui décides.`, words);
     } else parole(end.text, words);
   } catch (e) { parole(e.message || "Je n'ai pas pu répondre. Rien n'a changé.", words); }
   finally { send.disabled = false; busy(false); ideas(); }
@@ -117,6 +118,15 @@ $("phrase").addEventListener("keydown", (e) => {
   e.preventDefault();
   if (!e.isComposing && e.keyCode !== 229) $("parler").requestSubmit();
 });
+
+/* ---------- new data: a file dropped anywhere, or chosen ---------- */
+
+const take = (file) => { if (file) say(file.name, file); };
+$("ajouter").addEventListener("click", () => $("fichier").click());
+$("fichier").addEventListener("change", (e) => { take(e.target.files[0]); e.target.value = ""; });
+addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); $("depot").hidden = false; } });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("depot").hidden = true; });
+addEventListener("drop", (e) => { e.preventDefault(); $("depot").hidden = true; take(e.dataTransfer.files[0]); });
 
 /* ---------- the memory ---------- */
 

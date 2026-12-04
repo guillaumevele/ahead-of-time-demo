@@ -7,6 +7,7 @@ and gives it back: a person thinking in `review`, or Mistral thinking in `propos
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 from pathlib import Path
@@ -42,19 +43,54 @@ def _ask(args) -> int:
     def line(o: dict) -> None:
         print(json.dumps(o, ensure_ascii=False), flush=True)
 
+    text = sys.stdin.read()
+    if text.lstrip()[:7].lower().startswith(("select ", "select\n", "with ")):  # a query pasted in the field: new data
+        sys.stdin, args.file = io.StringIO(text), None
+        return _add(args)
     everything = screen.proposals(DEFAULT_DB_PATH, replaced=True)
     current = next((p for p in everything if p["id"] == args.id), None)
     data = _data()
     try:
         told = memo.stories(everything[:12], data)
         told = memo.known(told) + [{"to_remember": memo.lessons(told)}]
-        line({"end": ask.run(sys.stdin.read(), current, data, _Log(), tracing.from_env(), history=told,
+        line({"end": ask.run(text, current, data, _Log(), tracing.from_env(), history=told,
                              say=lambda step: line({"step": step}), allow_untraced=args.allow_untraced)})
     except (ValueError, tracing.UntracedRunError) as err:
         print(f"refused: {err}", file=sys.stderr)
         return 2
     finally:
         data.close()
+    return 0
+
+
+def _add(args) -> int:
+    """New data (a file, or a ClickHouse query on stdin) and the first decision on them. Same output as `ask`."""
+    import re
+
+    from . import intake
+
+    def line(o: dict) -> None:
+        print(json.dumps(o, ensure_ascii=False), flush=True)
+
+    line({"step": "data"})
+    try:
+        if args.file:
+            path = Path(args.file).resolve()
+            source, spec = intake.add({"file": str(path)}, path.name.split(".")[0])
+        else:
+            sql = sys.stdin.read().strip().rstrip(";")
+            table = re.search(r"\bfrom\s+[`\"]?([\w.]+)", sql, re.IGNORECASE)
+            source, spec = intake.add({"cloud_sql": sql}, table[1].split(".")[-1] if table else "requete")
+        data = _data()
+        try:
+            y = generic.series(data, spec["series_sql"])
+        finally:
+            data.close()
+        r = generic.propose(_Log(), spec, tracing.from_env(), y=y, allow_untraced=args.allow_untraced, say=lambda step: line({"step": step}))
+        line({"end": {"do": "proposed", "id": r["id"], "data": source["about"]} if r["status"] == "proposed" else
+              {"do": "answer", "text": "Les données sont prêtes, mais l'agent n'a pas trouvé de proposition valable. Pose-moi une question."}})
+    except (OSError, ValueError, tracing.UntracedRunError) as err:
+        line({"end": {"do": "answer", "text": str(err)[:300] or "Je n'ai pas pu lire ces données."}})
     return 0
 
 
@@ -142,6 +178,9 @@ def main() -> int:
     k = sub.add_parser("ask", help="a question, a new decision or what the team knows, read on stdin")
     k.add_argument("id", nargs="?", default="", help="the proposal on the screen")
     k.add_argument("--allow-untraced", action="store_true")
+    d = sub.add_parser("add", help="new data and the first decision on them: a file, or a ClickHouse query on stdin")
+    d.add_argument("file", nargs="?")
+    d.add_argument("--allow-untraced", action="store_true")
     sub.add_parser("memo", help="how each decision was made, what happened, and what to remember")
     r = sub.add_parser("review", help="human decision on a proposal (interactive terminal only)")
     r.add_argument("id")
@@ -155,8 +194,8 @@ def main() -> int:
 
     if args.cmd == "propose":
         return _propose(args)
-    if args.cmd in ("ask", "memo"):
-        return (_ask if args.cmd == "ask" else _memo)(args)
+    if args.cmd in ("ask", "add", "memo"):
+        return {"ask": _ask, "add": _add, "memo": _memo}[args.cmd](args)
     if args.cmd == "review":
         return _review(args.id)
     if args.cmd == "screen":

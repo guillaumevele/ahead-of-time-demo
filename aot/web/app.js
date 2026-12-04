@@ -397,7 +397,7 @@ function words() {
   const m = state.model, p = m.p, d = m.d, limit = state.limit, out = count(m, limit), here = limit === m.value;
   const sorted = m.mode === "slot" ? null : [...m.end].sort((a, b) => a - b);
   const u = m.unit, luck = p.chart.step_seconds >= DAY ? "une période forte l'est du début à la fin" : "une journée forte l'est du début à la fin";
-  text("phrase3", `Chaque fil est un futur possible. On suppose qu'${luck}.`);
+  text("phrase3", p.tested ? proof(p) : `Chaque fil est un futur possible. On suppose qu'${luck}.`);
 
   if (m.mode === "slot") {
     const load = m.futures.map((f) => m.mean(f, limit)).sort((a, b) => a - b), gap = m.futures.reduce((t, f) => t + m.mean(f, limit) - m.mean(f, m.value), 0) / N;
@@ -514,6 +514,13 @@ function refresh() {
   const [label, value] = words();
   text("limite-label", label); $("limite").setAttribute("aria-valuetext", value);
   body.classList.toggle("essai", state.limit !== state.model.value);
+}
+
+/* How the forecast did on the same data, on periods hidden from it. */
+function proof(p) {
+  const { periods: n, gain, unseen } = p.tested, days = (p.spec.horizon * p.chart.step_seconds) / DAY, g = Math.round(Math.abs(gain) * 100);
+  const what = days === 1 ? `jours ${unseen ? "jamais vus par le modèle" : "du passé, cachés au modèle"}` : `${days === 7 ? "semaines" : "périodes"} ${unseen ? "jamais vues par le modèle" : "du passé, cachées au modèle"}`;
+  return `Testé sur ${n} ${what}\u00a0: ${g < 1 ? "aussi juste que recopier la semaine d'avant" : gain > 0 ? `${g} % d'erreur en moins qu'en recopiant la semaine d'avant` : `recopier la semaine d'avant fait mieux, de ${g} %`}.`;
 }
 
 function ending(p, m) {

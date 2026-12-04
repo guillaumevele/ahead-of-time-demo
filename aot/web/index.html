@@ -18,6 +18,8 @@
     <button type="button" role="tab" data-vue="memo" aria-selected="false">Mémo</button>
   </div>
   <ul id="liste" aria-label="Décisions"></ul>
+  <button type="button" id="ajouter">Ajouter des données</button>
+  <input type="file" id="fichier" accept=".csv,.tsv,.txt,.parquet,.json,.jsonl,.gz" hidden>
   <button type="button" id="style">Style graphique</button>
 </aside>
 
@@ -73,6 +75,8 @@
     <button type="submit" id="envoi-phrase">Envoyer</button>
   </div>
 </form>
+
+<p id="depot" hidden>Dépose ton fichier ici</p>
 
 <dialog class="feuille" id="feuille" aria-labelledby="titre">
   <form id="cle" novalidate>

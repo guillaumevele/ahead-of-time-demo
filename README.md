@@ -103,6 +103,21 @@ Two things that table does not show, and that matter:
 - **WQL** is the weighted quantile loss over Timestral's 21 quantiles. For a baseline that
   gives a single value it reduces to total absolute error over total load.
 
+## Any data, in one gesture
+
+Drop a file on the decision screen (csv, tsv, parquet, json), or paste a ClickHouse query in its field. Code finds
+the column of time and the numbers that can be forecast; a fast model picks one of them and says what it counts; the
+agent proposes a first decision. Measured on 2026-12-04, with a French sales export it had never seen: 18 seconds.
+
+Every proposal carries its own test: up to 12 past periods, hidden from the forecast, against the simplest rule (copy
+the week before). The page says when the rule wins. `unseen` is true when all of them are later than the publication
+of the model. This is not the preregistered study above.
+
+```bash
+uv run python -m aot add my-export.csv       # the same from a terminal
+uv run python -m aot.unseen paris_bike 24    # the test alone, on any series
+```
+
 ## The agent and the approval gate
 
 ```bash

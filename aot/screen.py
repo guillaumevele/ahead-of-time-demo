@@ -24,15 +24,17 @@ import secrets
 import subprocess
 import sys
 import threading
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Iterator
 
-from . import approval
+from . import approval, intake
 from .store import DEFAULT_DB_PATH, ROOT, Store
 
 WEB = Path(__file__).resolve().parent / "web"
 MAX_BODY = 8_000
+MAX_FILE = 200_000_000
 MAX_WRONG = 5
 MAX_TEXT = 2000
 AGENT_TIME = 240  # seconds
@@ -183,6 +185,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._local():
             return
         origin = self.headers.get("Origin", "").removeprefix("http://")
+        if origin in self.server.hosts and self.path.startswith("/api/data?"):
+            return self._data()
         if origin not in self.server.hosts or self.headers.get("Content-Type") != "application/json":
             return self._json(403, {"error": "a decision must come from the page itself"})
         length = int(self.headers.get("Content-Length") or 0)
@@ -211,6 +215,18 @@ class _Handler(BaseHTTPRequestHandler):
         except approval.ApprovalError as err:
             self._json(409, {"error": str(err).splitlines()[0][:300]})
 
+    def _data(self) -> None:
+        """A file dropped on the page: kept in data/kit/, then the agent reads it and proposes."""
+        length = int(self.headers.get("Content-Length") or 0)
+        name = urllib.parse.unquote(self.path.partition("?name=")[2])[:120]
+        if not 0 < length <= MAX_FILE:
+            return self._json(413, {"error": "Ce fichier est trop gros."})
+        data = self.rfile.read(length)
+        try:
+            path = intake.keep(name, data)
+        except ValueError as err:
+            return self._json(400, {"error": str(err)})
+        self._agent(["add", str(path)])
 
     def _agent(self, args: list[str], text: str = "") -> None:
         """Streams the agent's steps to the page, one JSON object per line. One run at a time."""
