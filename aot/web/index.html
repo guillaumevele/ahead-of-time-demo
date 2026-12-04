@@ -1,1 +1,70 @@
-<!doctype html><title>écran</title>
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Décider avant l'heure</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body data-state="attente">
+<canvas id="champ" aria-hidden="true"></canvas>
+
+<main>
+  <header>
+    <h1 id="question">Rien à décider pour l'instant</h1>
+    <nav id="pages" aria-label="Propositions" hidden>
+      <button type="button" id="arrivee" hidden>Nouvelle proposition</button>
+      <span id="rang"></span>
+      <button type="button" class="rond" id="avant" aria-label="Proposition précédente"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+      <button type="button" class="rond" id="apres" aria-label="Proposition suivante"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+    </nav>
+  </header>
+
+  <p id="decision"><strong id="chiffre"></strong><span id="precision"><b></b><span></span></span></p>
+
+  <p id="borne" aria-hidden="true" hidden></p>
+  <div id="haut" class="compte"><b></b><span></span></div>
+  <div id="bas" class="compte"><b></b><span></span></div>
+  <p id="temps" aria-hidden="true"></p>
+
+  <label id="limite-label" for="limite"></label>
+  <input id="limite" type="range">
+
+  <footer>
+    <svg id="coche" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="m16 27 7 7 14-16"/></svg>
+    <div id="phrases" aria-live="polite">
+      <p id="phrase1"></p>
+      <p id="phrase2"></p>
+      <p id="phrase3"></p>
+      <button type="button" id="retour">Revenir à la proposition</button>
+    </div>
+    <div id="gestes">
+      <button type="button" class="capsule" id="non">Refuser</button>
+      <button type="button" class="capsule plein" id="oui">Accepter</button>
+      <p>L'agent ne peut pas valider à ta place.</p>
+    </div>
+    <button type="button" class="capsule" id="suite" hidden>Décision suivante</button>
+  </footer>
+</main>
+
+<dialog id="feuille" aria-labelledby="titre">
+  <form id="cle" novalidate>
+    <h2 id="titre"></h2>
+    <p>Entre les 6 chiffres affichés dans ton terminal. L'agent ne peut pas valider à ta place.</p>
+    <label class="champ">Ton nom <input id="nom" name="operator" maxlength="60" autocomplete="name"></label>
+    <label class="champ" id="pourquoi">Pourquoi ? <input id="raison" name="reason" maxlength="500" autocomplete="off" placeholder="Facultatif"></label>
+    <div id="cases">
+      <input id="code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="Code à 6 chiffres du terminal" aria-describedby="erreur">
+      <i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+    <p id="erreur" role="alert"></p>
+    <div id="envoi">
+      <button type="button" class="capsule" id="annuler">Annuler</button>
+      <button type="submit" class="capsule plein" id="envoyer"></button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
