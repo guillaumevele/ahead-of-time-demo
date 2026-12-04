@@ -110,6 +110,8 @@ def _read_file(store: Store, s: dict) -> pd.DataFrame:
     else:
         quoted = str(path.resolve()).replace("\\", "\\\\").replace("'", "\\'")
         df = store.session.query(f"SELECT * FROM file('{quoted}')", "DataFrame")
+    for column, value in (s.get("only") or {}).items():  # one shop, one product
+        df = df[df[column].astype(str) == str(value)]
     if s.get("where"):
         rows = df  # noqa: F841 - read by chDB through the Python() table function
         df = store.session.query(f"SELECT * FROM Python(rows) WHERE {s['where']}", "DataFrame")

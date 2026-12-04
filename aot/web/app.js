@@ -39,6 +39,8 @@ const clean = (s) => s.replace(/\s+(de|du|entre|from)\s+\d{4}-\d\d-\d\dT\S+\s+(�
 
 /* "les 7 prochains jours" is only true while they are still to come. */
 function question(p, d) {
+  const part = p.spec.part;
+  if (part) return `${part}\u00a0: ${question({ ...p, spec: {}, subject: p.subject[0].toLowerCase() + p.subject.slice(1) }, d)}`;
   if (d.times[0].getTime() + p.chart.step_seconds * 1000 > Date.now()) return p.subject;
   const when = d.span.startsWith("du ") ? d.span : `le ${d.span}`;
   return p.subject.replace(/(for|over|in|during)? ?the next \d+ (hours|days|weeks)/i, when).replace(/\s*(pour|sur|dans|des|pendant)?\s*(les)?\s*(\d+\s+prochaine?s|prochaine?s(\s+\d+)?)\s+(jours|heures|semaines)/i, ` ${when}`);
@@ -47,7 +49,9 @@ function question(p, d) {
 /* ---------- the thousand futures ---------- */
 
 function quantile(row, levels, u) {
-  if (u <= levels[0]) return row[0];
+  const last = levels.length - 1, beyond = (i, j, d) => row[i] + ((row[i] - row[j]) * d) / Math.abs(levels[i] - levels[j]);
+  if (u < levels[0]) return Math.max(Math.min(0, row[0]), beyond(0, 1, levels[0] - u)); // past the last known level: the same slope, never below zero for a count
+  if (u > levels[last]) return beyond(last, last - 1, u - levels[last]);
   for (let i = 1; i < levels.length; i++)
     if (u <= levels[i]) return row[i - 1] + ((row[i] - row[i - 1]) * (u - levels[i - 1])) / (levels[i] - levels[i - 1]);
   return row.at(-1);
@@ -391,7 +395,7 @@ function play(steps) {
 
 const text = (id, s) => { $(id).textContent = s; };
 const precise = (a, b) => { const el = $("precision"); el.children[1].textContent = a; el.children[2].textContent = b; };
-const counter = (id, n, s) => { const el = $(id); squares(el.firstElementChild, n === "" ? "" : num(n)); el.lastElementChild.textContent = s; };
+const counter = (id, n, s) => { const el = $(id), k = n / (N / 100); squares(el.firstElementChild, n === "" ? "" : `${k === 0 || k === 100 ? k : Math.min(99, Math.max(1, Math.round(k)))} %`); el.lastElementChild.textContent = s; };
 
 function words() {
   const m = state.model, p = m.p, d = m.d, limit = state.limit, out = count(m, limit), here = limit === m.value;
@@ -402,7 +406,7 @@ function words() {
   if (m.mode === "slot") {
     const load = m.futures.map((f) => m.mean(f, limit)).sort((a, b) => a - b), gap = m.futures.reduce((t, f) => t + m.mean(f, limit) - m.mean(f, m.value), 0) / N;
     const from = d.hour(d.times[limit]);
-    counter("haut", "", ""); counter("bas", N - out, "futurs où c'est le meilleur moment");
+    counter("haut", "", ""); counter("bas", N - out, "de chances que ce soit le meilleur moment");
     if (here) {
       text("phrase1", `Neuf fois sur dix, ce créneau sera entre ${num(at(load, 0.05))} et ${num(at(load, 0.95))} ${u}.`);
       text("phrase2", p.start_utc === p.reference.start_utc ? "La règle simple choisit le même créneau." : "La règle simple choisit un autre créneau.");
@@ -415,7 +419,7 @@ function words() {
   if (p.kind === "quantity") {
     const { cost_under: cu, cost_over: co } = p.spec;
     const cost = (v) => m.end.reduce((t, e) => t + (e > v ? cu * (e - v) : co * (v - e)), 0);
-    counter("haut", out, "futurs où il en manque"); counter("bas", N - out, "futurs où ça suffit");
+    counter("haut", out, "de risque d'en manquer"); counter("bas", N - out, "de chances que ça suffise");
     if (here) {
       const ref = p.reference.value, same = Math.abs(p.value - ref) < Math.max(1, ref * 0.005);
       text("phrase1", `Neuf fois sur dix, il en faudra entre ${num(at(sorted, 0.05))} et ${num(at(sorted, 0.95))}.`);
@@ -428,7 +432,7 @@ function words() {
     return ["Quantité à essayer", `${num(limit)} ${u}`];
   }
   const side = m.over ? "au-dessus" : "en dessous";
-  counter(m.over ? "haut" : "bas", out, `futurs ${side} de ${num(limit)}`); counter(m.over ? "bas" : "haut", N - out, `futurs ${m.over ? "en dessous" : "au-dessus"}`);
+  counter(m.over ? "haut" : "bas", out, `de risque de passer ${side} de ${num(limit)}`); counter(m.over ? "bas" : "haut", N - out, `de chances de rester ${m.over ? "en dessous" : "au-dessus"}`);
   if (here) {
     text("phrase1", `Neuf fois sur dix, ${m.over ? "la pointe" : "le creux"} sera entre ${num(at(sorted, 0.05))} et ${num(at(sorted, 0.95))} ${u}.`);
     text("phrase2", p.agrees_with_reference ? "La règle simple dit la même chose." : "La règle simple dit le contraire.");

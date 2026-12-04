@@ -20,7 +20,7 @@ function busy(on) { Ronron.work(on); document.body.classList.toggle("cherche", o
 const STATUS = { proposed: "À décider", rejected: "Refusé" };
 function brief(p) {
   const d = dates(p);
-  if (p.kind === "quantity") return [`${num(p.value)} ${p.spec.unit}`, d.span];
+  if (p.kind === "quantity") return [`${num(p.value)} ${p.spec.unit}`, p.spec.part ? `${p.spec.part}, ${d.span}` : d.span];
   if (p.kind === "window") {
     const s = new Date(p.start_utc.replace("Z", ":00Z")), e = new Date(p.end_utc.replace("Z", ":00Z"));
     return [`${d.hour(s)} à ${d.hour(e)}`, d.day(s)];
@@ -79,7 +79,7 @@ function ideas() {
   const p = current(), box = $("idees"), out = document.body.dataset.vue === "memo" ? ["Que faut-il retenir ?"] : [];
   if (!out.length && p?.kind === "quantity" && p.status === "proposed") {
     if (!p.context) out.push(p.spec.series_sql.includes("paris_bike") || p.spec.cost_under !== p.spec.cost_over ? "Demain c'est férié." : "En manquer coûte 5 fois plus.");
-    out.push(`Pourquoi ${num(p.value)} ?`);
+    out.push(p.spec.parts ? `Et pour ${p.spec.parts[0]} ?` : `Pourquoi ${num(p.value)} ?`);
   }
   if (out.length < 2 && p?.kind === "quantity" && p.chart.step_seconds < DAY) out.push(`Combien ${/^[aeiouyhéèêâîô]/i.test(p.spec.unit) ? "d'" : "de "}${p.spec.unit} dans les 7 prochains jours ?`);
   box.replaceChildren(...out.map((t) => {

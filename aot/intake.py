@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import ask, sources
-from .store import Store
+from .store import MAX_POINTS, Store, regular_series
 
 HORIZON = {"hour": 24, "day": 7, "week": 4}
 EN = os.environ.get("AOT_LANG") == "en"
@@ -71,6 +71,35 @@ def value_columns(df: pd.DataFrame) -> list[str]:
     return out
 
 
+def parts(df: pd.DataFrame, time: str, value: str) -> dict[str, list[str]]:
+    """Columns that cut the data: shops, products, regions. A person can then ask for one of them."""
+    out = {}
+    for c in df.columns:
+        kinds = df[c].dropna().nunique()
+        if c not in (time, value) and 2 <= kinds <= 300 and (not pd.api.types.is_numeric_dtype(df[c]) or re.search(r"(^|_)(id|code|nbr|no)($|_)", str(c).lower())):
+            if df.groupby(c)[time].nunique().median() >= 30:  # enough history in each part
+                out[str(c)] = [str(v) for v in df[c].value_counts().index[:60]]
+    return out
+
+
+def part(name: str, only: dict) -> tuple[dict, pd.Series]:
+    """The same data, one part of them. The column and the value must exist."""
+    base = next((s for s in sources.read_config() if s["name"] == name), {})
+    known = base.get("parts") or {}
+    clean = {c: next((v for v in known.get(c, []) if v.lower() == str(x).lower()), None) for c, x in only.items()}
+    if not clean or None in clean.values():
+        raise ValueError(f"only these parts exist: {json.dumps(known, ensure_ascii=False)[:600]}")
+    s = base | {"name": slug(f"{base.get('root', name)} {' '.join(clean.values())}"), "only": clean, "root": base.get("root", name),
+                "about": f"{base.get('about', name)}, {', '.join(clean.values())}"}
+    store = Store()
+    try:
+        y = sources.to_series(sources._read_file(store, s), s).iloc[-(MAX_POINTS - 24):].dropna()
+    finally:
+        store.close()
+    (sources.KIT / f"{s['name']}.source.json").write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
+    return s, regular_series(y.index, y.to_numpy())
+
+
 def describe(df: pd.DataFrame, name: str, reader=None) -> tuple[dict, dict]:
     """The source (how to read these data) and the first decision."""
     time, values = time_column(df), value_columns(df)
@@ -102,11 +131,14 @@ def describe(df: pd.DataFrame, name: str, reader=None) -> tuple[dict, dict]:
         empty = {"empty": "zero"} if y.isna().mean() > 0.1 else {}
     source = probe | empty | {"value": said.get("value") or values[0], "agg": said.get("agg") if said.get("agg") in ("sum", "avg") else "sum",
                                            "about": word("about", name), "unit": unit}
+    source["parts"] = parts(df, time, source["value"])
     question, action = word("question", ""), word("action", "")
     spec = {"name": source["name"].replace("_", "-"), "series_sql": source["name"], "horizon": HORIZON[step], "unit": unit, "kind": "quantity",
             "cost_under": 1, "cost_over": 1, "aggregate": "sum" if source["agg"] == "sum" else "max",
             "question": question.rstrip(" ?.") + ("?" if EN else " ?") if WORDS[step] in question and len(question) > len(WORDS[step]) + 8 else _ask(unit, step),
             "action": action if "{value}" in action else f"{'plan for' if EN else 'prévoir'} {{value}} {unit}"}
+    if source["parts"]:
+        spec["parts"] = min(source["parts"].values(), key=len)[:3]  # what the page suggests to look at
     return source, spec
 
 

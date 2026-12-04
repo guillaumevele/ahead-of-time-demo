@@ -113,6 +113,14 @@ Every proposal carries its own test: up to 12 past periods, hidden from the fore
 the week before). The page says when the rule wins. `unseen` is true when all of them are later than the publication
 of the model. This is not the preregistered study above.
 
+Ask for a part of the data ("And for Paris?"): the column and the value must exist. The person's answer and the result
+of the test are written as scores on the agent's trace in Langfuse (`human_decision`, `backtest_gain`).
+
+Timestral can also take known future events as covariates. `scripts/compare_covariates.py` compares that with the
+correction measured on past days: on the six replayed holidays, the mean error is 1,266 bikes a day with the covariate
+and 1,292 with the correction (1,972 with neither). Six days do not separate them; the correction is kept because the
+page can show where it comes from.
+
 The page speaks French; `AOT_LANG=en uv run python -m aot screen` shows it in English.
 
 ```bash

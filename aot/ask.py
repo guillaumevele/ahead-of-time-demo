@@ -33,6 +33,7 @@ SORT = """You are the assistant of a decision page. A person writes one sentence
   they ask for a forecast or a decision that is not the one on the page: another series, another length of time, or the same one
   with another cost, kind or limit (then keep the series, horizon, unit and question of the page).
   Only if a listed series counts exactly what they ask about. Otherwise use "answer" and say what the data counts.
+  If they ask about one part of the data (a shop, a product), add "only": {"<column>": "<value>"} from the "parts" of that series.
   series: one of the listed names. horizon: in steps of that series. kind: "quantity" (how much; add cost_under and cost_over, 1 and 1 unless
   they say what costs more; aggregate "sum" for a total, "max" for a peak), "window" (when; add duration in steps and objective "min" or "max"),
   "threshold" (act or not; add threshold, above true/false). question: a short question with the words "les N prochaines heures" or "les N prochains jours".
@@ -58,13 +59,16 @@ def fast(messages: list[dict]) -> str:
 
 
 def series_facts(data: Store) -> dict[str, dict]:
-    out, about = {}, ABOUT | {s["name"]: s["about"] for s in read_config() if s.get("about")}
+    mine = {s["name"]: s for s in read_config()}
+    out, about = {}, ABOUT | {k: s["about"] for k, s in mine.items() if s.get("about")}
     for (name,) in data.session.query("SELECT DISTINCT series FROM aot.raw ORDER BY series", "DataFrame").itertuples(index=False):
         df = data.session.query(series_sql(name), "DataFrame")
         t = pd.DatetimeIndex(pd.to_datetime(df.iloc[:, 0], utc=True))
         step = pd.Series(t).diff().median()
         out[name] = {"counts": about.get(name, name), "step": "hour" if step <= pd.Timedelta(hours=1) else "day" if step <= pd.Timedelta(days=1) else "week",
                      "from": t[0].strftime("%Y-%m-%d"), "to": t[-1].strftime("%Y-%m-%d"), "usual_value": round(float(df.iloc[:, 1].median()))}
+        if mine.get(name, {}).get("parts"):
+            out[name]["parts"] = {c: v[:30] for c, v in mine[name]["parts"].items()}
     return out
 
 
@@ -131,7 +135,10 @@ def _spec(a: dict, known: dict) -> dict:
         raise ValueError(f"je connais ces données : {', '.join(known)}")
     spec = {k: a[k] for k in ("horizon", "unit", "kind", "question", "action", "cost_under", "cost_over", "aggregate",
                               "duration", "objective", "threshold", "above", "level") if a.get(k) is not None}
-    units = UNITS | {s["name"]: s["unit"] for s in read_config() if s.get("unit")}
+    mine = {s["name"]: s for s in read_config()}
+    if only := mine.get(a["series"], {}).get("only"):  # still about this shop
+        spec["part"] = ", ".join(only.values())
+    units = UNITS | {k: s["unit"] for k, s in mine.items() if s.get("unit")}
     if a["series"] in units:
         spec["unit"] = units[a["series"]]
     return D.validate_spec(spec | {"name": f"{a['series']}-{a.get('kind')}".replace("_", "-"), "series_sql": a["series"]})
@@ -167,7 +174,13 @@ def run(text: str, current: dict | None, data: Store, log, tracer, llm=None, rea
                         out = {"do": "answer", "text": "Il n'y a pas de décision à l'écran. Demande d'abord une prévision."}
                     else:
                         spec = current["spec"] if do == "note" else _spec(a, known)
-                        y = D.series(data, spec["series_sql"])
+                        if do == "decide" and a.get("only"):
+                            from . import intake
+
+                            source, y = intake.part(a["series"], a["only"])
+                            spec |= {"series_sql": source["name"], "name": source["name"].replace("_", "-"), "part": ", ".join(source["only"].values())}
+                        else:
+                            y = D.series(data, spec["series_sql"])
                         data.close()  # one embedded ClickHouse at a time: the proposal is written in the other one
                         r = D.propose(log, spec, tracer, llm, allow_untraced, y, text if do == "note" else "",
                                       current["id"] if do == "note" else "", reader, say)

@@ -127,6 +127,23 @@ def agent(args: list[str], text: str = "") -> Iterator[dict]:
         p.wait()
 
 
+def mark(trace_id: str | None, event: str, reason: str) -> None:
+    """The person's answer becomes a score on the agent's trace in Langfuse. Never blocks the decision."""
+    env = keys_for_agent()
+    if not trace_id or not env.get("LANGFUSE_SECRET_KEY"):
+        return
+    try:
+        from langfuse import Langfuse
+
+        from .tracing import Tracer
+
+        t = Tracer(Langfuse(public_key=env["LANGFUSE_PUBLIC_KEY"], secret_key=env["LANGFUSE_SECRET_KEY"], host=env.get("LANGFUSE_HOST")))
+        t.score(trace_id, "human_decision", float(event == "approved"), reason)
+        t.flush()
+    except Exception:  # the decision is already recorded here
+        pass
+
+
 def decide(db: Path | str, body: dict, receipts: Path | None = None) -> dict:
     """Record the person's decision; an approval is followed by the dry run, and nothing else."""
     action_id, verdict = str(body.get("id", "")), body.get("verdict")
@@ -137,6 +154,9 @@ def decide(db: Path | str, body: dict, receipts: Path | None = None) -> dict:
         event = approval.decide(store, action_id, str(body.get("operator", ""))[:60], typed, receipts,
                                 reason=str(body.get("reason", "")), channel="screen")
         result = approval.execute(store, action_id, receipts) if event == "approved" else ""
+        trace = (store.proposal(action_id) or {}).get("trace_id")
+    if receipts is None:  # not in the tests
+        threading.Thread(target=mark, args=(trace, event, str(body.get("reason", ""))[:200]), daemon=True).start()
     return {"status": "executed_dry_run" if result else event, "result": result}
 
 

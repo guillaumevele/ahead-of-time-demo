@@ -36,6 +36,11 @@ class Tracer:
     def trace_id(self) -> str | None:
         return self.client.get_current_trace_id() if self.client else None
 
+    def score(self, trace_id: str | None, name: str, value: float, comment: str = "") -> None:
+        """A mark on the trace of the run: how good the forecast is, what the person decided."""
+        if self.client and trace_id:
+            self.client.create_score(trace_id=trace_id, name=name, value=value, comment=comment or None)
+
     def flush(self) -> None:
         if self.client:
             self.client.flush()

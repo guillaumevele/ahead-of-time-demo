@@ -78,11 +78,12 @@ h1 { font-size: 1.5em; font-weight: 700; letter-spacing: -.022em; line-height: 1
 #chiffre svg { display: block; height: 1em; overflow: visible; shape-rendering: crispEdges; }
 #chiffre path { fill: var(--craie); }
 #precision { align-self: flex-start; font-size: 1.1em; color: var(--doux); line-height: 1.2; }
+[data-style="graphique"] #precision { background: var(--fond); padding: .25em .5em .35em; margin: -.25em -.5em 0; }
 #precision b { display: block; font-size: 1.4em; font-weight: 700; letter-spacing: -.026em; line-height: 1.12; color: var(--craie); max-width: 11em; text-wrap: balance; }
 body.su #precision > span { display: none; } /* the question already says the day */
 #ancien { display: block; font-size: 1.9em; font-weight: 800; letter-spacing: -.04em; line-height: 1; margin-bottom: .16em; text-decoration-color: var(--accent); text-decoration-thickness: .12em; }
 
-#borne { position: absolute; transform: translate(-100%, -50%); background: var(--craie); color: var(--encre); clip-path: var(--coin); border-radius: var(--rond); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; padding: .5em .8em; white-space: nowrap; }
+#borne { position: absolute; transform: translate(-100%, -50%); background: var(--craie); color: var(--fond); clip-path: var(--coin); border-radius: var(--rond); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; padding: .5em .8em; white-space: nowrap; }
 #borne.fin { transform: translateY(-50%); background: none; clip-path: none; padding: 0; font-size: 3.2em; font-weight: 800; letter-spacing: -.045em; }
 #temps { position: absolute; left: 0; right: 0; bottom: 23.4cqh; height: 1.4em; font-size: .95em; color: var(--doux); }
 #temps span { position: absolute; transform: translateX(-50%); }
@@ -94,9 +95,11 @@ body.su #precision > span { display: none; } /* the question already says the da
 [data-style="sobre"] .compte b { font-size: 2.9em; font-weight: 750; letter-spacing: -.045em; line-height: .95; }
 [data-style="sobre"] #haut b { color: var(--manque); }
 [data-style="sobre"] #bas b { color: var(--suffit); }
+#echelle { position: absolute; right: clamp(20px, 3.4cqw, 70px); bottom: 23.4cqh; font-size: .95em; color: var(--doux); }
+body:not([data-state="question"]) #echelle { display: none; }
 .compte span { font-size: 1.05em; font-weight: 600; margin-top: .45em; }
 #haut { top: 12cqh; }
-#bas { bottom: 28cqh; }
+#bas { bottom: 29cqh; }
 body[data-state="refus"] :is(#chiffre path) { fill: var(--doux); }
 body[data-state="refus"] .compte { display: none; }
 
@@ -212,8 +215,8 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 
 /* Arrival: the words come with the picture, all at once. */
 @media (prefers-reduced-motion: no-preference) {
-  main.entree :is(#decision, h1, footer, .compte, #temps, #borne) { animation: voir .6s ease both; }
-  main.ouverture :is(#decision, h1, footer, .compte, #temps, #borne) { opacity: 0; pointer-events: none; }
+  main.entree :is(#decision, h1, footer, .compte, #temps, #borne, #echelle) { animation: voir .6s ease both; }
+  main.ouverture :is(#decision, h1, footer, .compte, #temps, #borne, #echelle) { opacity: 0; pointer-events: none; }
   body.bascule #borne.fin { animation: voir .6s ease 2.3s both; }
   body.bascule #coche * { animation: trait .7s ease 1.9s both; }
 }

@@ -351,5 +351,7 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             store.log_event(action_id, "proposed", "agent:mistral", proposal)
             result = {"id": action_id, "status": "proposed", **{k: v for k, v in proposal.items() if k not in ("spec", "chart")}}
         root.update(output=result)
+        if tested:
+            tracer.score(trace_id, "backtest_gain", tested["gain"], f"error against copying the week before, {tested['periods']} hidden periods")
     tracer.flush()
     return result | {"traced": tracer.enabled}

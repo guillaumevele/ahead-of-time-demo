@@ -69,3 +69,15 @@ def test_the_forecast_is_tested_on_hidden_periods_only(monkeypatch):
     assert out["unseen"] and out["periods"] == 12 and seen == [len(y) - k * 24 for k in range(12, 0, -1)]
     assert 0.1 < out["gain"] < 0.5  # the mean beats copying noise
     assert unseen.score(y.iloc[:100], 24) is None
+
+
+def test_one_part_of_the_data_and_only_parts_that_exist(kit):
+    french_sales(kit / "v.csv")
+    source, spec = intake.add({"file": str(kit / "v.csv")}, "v", lambda m: json.dumps({"value": "Qté", "agg": "sum"}))
+    assert source["parts"] == {"Magasin": ["Lyon", "Paris"]} and spec["parts"] == ["Lyon", "Paris"]
+    whole, y = intake.part("v", {"Magasin": "paris"})
+    assert whole["name"] == "v_paris" and y.max() == 120  # half of the two shops
+    with pytest.raises(ValueError, match="Lyon"):
+        intake.part("v", {"Magasin": "Nice"})
+    with pytest.raises(ValueError):
+        intake.part("v", {"Salaire": "x"})
