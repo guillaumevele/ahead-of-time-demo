@@ -27,7 +27,7 @@ if (document.documentElement.lang === "en") {
     [`de risque de passer (au-dessus|en dessous) de ${n}`, (_, a, b) => `risk of going ${a === "au-dessus" ? "above" : "below"} ${b}`], ["de chances de rester (au-dessus|en dessous)", (_, a) => `chance of staying ${a === "au-dessus" ? "above" : "below"}`], ["Et pour (.+) \\?", "And for $1?"],
     [`Neuf fois sur dix, il en faudra entre ${n} et ${n}\\.`, "Nine times out of ten, you will need between $1 and $2."], [`Neuf fois sur dix, ce créneau sera entre ${n} et ${n} (.+)\\.`, "Nine times out of ten, this slot will be between $1 and $2 $3."],
     [`Neuf fois sur dix, (la pointe|le creux) sera entre ${n} et ${n} (.+)\\.`, (_, a, b, c, d) => `Nine times out of ten, the ${a === "la pointe" ? "peak" : "low"} will be between ${b} and ${c} ${d}.`],
-    ["La règle simple donne le même chiffre\\.(.*)", (_, a) => "The simple rule gives the same figure." + cost(a)], [`La règle simple donne ${n}\\.(.*)`, (_, a, b) => `The simple rule gives ${a}.` + cost(b)],
+    ["Le code a recalculé le même chiffre\\.(.*)", (_, a) => "Code computed the same figure." + cost(a)], [`Le code, lui, calcule ${n}\\.(.*)`, (_, a, b) => `Code computes ${a}.` + cost(b)],
     ["La règle simple (choisit le même créneau|dit la même chose)\\.", "The simple rule agrees."], ["La règle simple (choisit un autre créneau|dit le contraire)\\.", "The simple rule disagrees."],
     ["Chaque fil est un futur possible\\. .+", "Each thread is a possible future."],
     ["Testé sur (\\d+) (jours|semaines|périodes) (jamais vue?s par le modèle|du passé, cachée?s au modèle) : (.+)\\.", (_, a, b, c, d) =>

@@ -1,0 +1,55 @@
+"""Puts the demo back to its start, between two rehearsals. Nothing is deleted: what was there goes to .demo/.
+
+    uv run python scripts/demo.py          # one second
+    uv run python scripts/demo.py --new    # two minutes: asks the agent again (AOT_LANG=en for English)
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from aot import screen, sources  # noqa: E402
+
+DEMO, DB = ROOT / ".demo", ROOT / ".chdb"
+START = DEMO / f"start-{os.environ.get('AOT_LANG', 'fr')}"
+
+
+def aside() -> None:
+    """The decisions and the dropped data of the last rehearsal."""
+    away = DEMO / datetime.now().strftime("%Y%m%d-%H%M%S")
+    away.mkdir(parents=True)
+    for p in [DB, *sources.KIT.glob("*.source.json")]:
+        if p.exists():
+            shutil.move(str(p), away / p.name)
+
+
+def agent(*args: str, text: str = "") -> str:
+    r = subprocess.run([sys.executable, "-m", "aot", *args], input=text, capture_output=True, text=True, cwd=ROOT,
+                       env=screen.keys_for_agent() | {"HF_HUB_OFFLINE": "1"})
+    if r.returncode:
+        sys.exit(r.stderr[-400:])
+    return r.stdout
+
+
+if subprocess.run(["pgrep", "-f", "aot screen"], capture_output=True).stdout:
+    sys.exit("Arrête d'abord l'écran (Ctrl+C dans son terminal).")
+aside()
+if "--new" in sys.argv or not START.exists():
+    spec = str(ROOT / "specs" / "velo-jour-ferie.toml")
+    first = agent("propose", "--spec", spec).rsplit(" ", 1)[-1].strip()
+    print("sans le message :", first, flush=True)
+    said = agent("ask", first, text="Tomorrow is a public holiday." if os.environ.get("AOT_LANG") == "en" else "Demain c'est férié.")
+    print("avec le message (secours) :", json.loads(said.strip().splitlines()[-1])["end"], flush=True)
+    print("pour la démo :", agent("propose", "--spec", spec).rsplit(" ", 1)[-1].strip(), flush=True)
+    if START.exists():
+        shutil.move(str(START), DEMO / f"{START.name}-{datetime.now():%Y%m%d-%H%M%S}")
+    shutil.copytree(DB, START, symlinks=True)  # ClickHouse links its databases
+else:
+    shutil.copytree(START, DB, symlinks=True)
+print("Prêt : uv run python -m aot screen")

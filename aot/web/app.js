@@ -423,7 +423,7 @@ function words() {
     if (here) {
       const ref = p.reference.value, same = Math.abs(p.value - ref) < Math.max(1, ref * 0.005);
       text("phrase1", `Neuf fois sur dix, il en faudra entre ${num(at(sorted, 0.05))} et ${num(at(sorted, 0.95))}.`);
-      if (p.context) known(p); else text("phrase2", (same ? "La règle simple donne le même chiffre." : `La règle simple donne ${num(ref)}.`) + (cu === co ? "" : cu > co ? ` En manquer coûte ${num(cu / co)} fois plus qu'en avoir trop.` : ` En avoir trop coûte ${num(co / cu)} fois plus qu'en manquer.`));
+      if (p.context) known(p); else text("phrase2", (same ? "Le code a recalculé le même chiffre." : `Le code, lui, calcule ${num(ref)}.`) + (cu === co ? "" : cu > co ? ` En manquer coûte ${num(cu / co)} fois plus qu'en avoir trop.` : ` En avoir trop coûte ${num(co / cu)} fois plus qu'en manquer.`));
     } else {
       const more = Math.round((cost(limit) / cost(m.value) - 1) * 100);
       text("phrase1", `Et avec ${num(limit)} ? Se tromper coûterait ${more > 0 ? `${more} % de plus` : more < 0 ? `${-more} % de moins` : "autant"}, en moyenne.`);
