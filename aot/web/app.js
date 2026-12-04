@@ -199,7 +199,7 @@ function draw() {
   const plain = body.dataset.style === "sobre", CELL = plain ? 1 / Math.min(devicePixelRatio || 1, 2) : 5; // one square of the futures
   const accent = css("--accent"), holds = css("--suffit"), fails = css("--manque");
   HOLDS = ramp(rgb("--suffit"), rgb("--suffit-loin")); FAILS = ramp(rgb("--manque"), rgb("--manque-loin"));
-  const a = state.anim || { grow: 1, fall: 1, out: 0, cat: 1 };
+  const a = state.anim || { out: 0, cat: 1, knob: 1 };
   ctx.lineCap = "butt";
   const horizon = () => { ctx.fillStyle = ink; const t = body.dataset.style === "sobre" ? 2 : 5; ctx.fillRect(0, line - t / 2, W, t); };
   if (!m) { if (state.ready) horizon(); return; }
@@ -212,40 +212,39 @@ function draw() {
     return (beyond(m, i, limit) && !slot ? FAILS : HOLDS)[Math.min(SHADES - 1, Math.floor((far / reach) * SHADES))];
   };
 
-  if (a.cat < 1) return open(a.cat, shade, horizon);
-  reveal();
-  if (slot) { ctx.fillStyle = css("--creneau"); ctx.fillRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line); }
-  low.width = Math.ceil(W / CELL); low.height = Math.ceil(Hc / CELL);
-  soft.setTransform(1 / CELL, 0, 0, 1 / CELL, 0, 0);
-  if (a.grow < 1) { soft.beginPath(); soft.rect(0, 0, G.x1 * ease(a.grow), Hc); soft.clip(); }
-  soft.lineWidth = plain ? 0.95 : CELL * 0.55;
-  for (let i = 0; i < N; i++) {
-    if (i === one) continue;
-    const off = a.out ? gone(i, one, a.out) : 0;
-    if (off >= 1) continue;
-    soft.strokeStyle = shade(i); soft.globalAlpha = (done === "refus" ? 0.1 : slot ? 0.3 : plain ? 0.55 : 1) * (1 - off);
-    soft.stroke(G.paths[i]);
-  }
-  if (one >= 0) { // the only future left, lit
-    soft.globalAlpha = 1; soft.strokeStyle = beyond(m, one, m.value) && !slot ? fails : holds; soft.lineWidth = (plain ? 5 : CELL * 2) * a.out; soft.stroke(G.paths[one]);
-  }
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(low, 0, 0, low.width * CELL, low.height * CELL);
+  const grain = (i) => (slot && beyond(m, i, limit) && !done ? css("--eteint") : shade(i));
+  const threads = () => {
+    low.width = Math.ceil(W / CELL); low.height = Math.ceil(Hc / CELL);
+    soft.setTransform(1 / CELL, 0, 0, 1 / CELL, 0, 0);
+    soft.lineWidth = plain ? 0.95 : CELL * 0.55;
+    for (let i = 0; i < N; i++) {
+      if (i === one) continue;
+      const off = a.out ? gone(i, one, a.out) : 0;
+      if (off >= 1) continue;
+      soft.strokeStyle = shade(i); soft.globalAlpha = (done === "refus" ? 0.1 : slot ? 0.3 : plain ? 0.55 : 1) * (1 - off);
+      soft.stroke(G.paths[i]);
+    }
+    if (one >= 0) { // the only future left, lit
+      soft.globalAlpha = 1; soft.strokeStyle = beyond(m, one, m.value) && !slot ? fails : holds; soft.lineWidth = (plain ? 5 : CELL * 2) * a.out; soft.stroke(G.paths[one]);
+    }
+  };
+  const field = () => { ctx.imageSmoothingEnabled = false; ctx.drawImage(low, 0, 0, low.width * CELL, low.height * CELL); };
+  const band = () => { if (slot) { ctx.fillStyle = css("--creneau"); ctx.fillRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line); } };
+  const g = G;
+  if (a.cat < 1) return open(a.cat * OPEN, { threads, field, band, horizon, places: () => places(m, g, shade, grain) });
+  reveal(); band(); threads(); field();
 
   const side = Math.max(1, Math.floor(G.g) - 1);
   for (let i = 0; i < N; i++) {
     const off = a.out ? gone(i, one, a.out) : 0;
-    spots[i] = null;
     if (i === one || off >= 1) continue;
-    const t = ease(a.fall * 1.7 - (((i * 377) % N) / N) * 0.7);
-    if (t <= 0) continue;
-    const [x0, y0] = G.from[i], [x1, y1] = G.land[i];
-    ctx.fillStyle = slot && beyond(m, i, limit) && !done ? css("--eteint") : shade(i); ctx.globalAlpha = (done === "refus" ? 0.3 : 1) * (1 - off);
-    const x = Math.round(x0 + (x1 - x0) * t - side / 2), y = Math.round(y0 + (y1 - y0) * t * (slot ? t : 1) - side / 2);
-    ctx.fillRect(x, y, side, side); spots[i] = [x, y, side, ctx.fillStyle];
+    const [x, y] = G.land[i];
+    ctx.fillStyle = grain(i); ctx.globalAlpha = (done === "refus" ? 0.3 : 1) * (1 - off);
+    ctx.fillRect(Math.round(x - side / 2), Math.round(y - side / 2), side, side);
   }
   ctx.globalAlpha = 1;
   horizon();
+  spots = () => (one < 0 ? places(m, g, shade, grain) : Array(2 * N).fill([g.from[one][0] - 11, g.from[one][1] - 11, 22, css("--suffit")]));
 
   if (one >= 0) { // the only future left, lit
     const [x, y] = G.from[one], k = 22 * a.out;
@@ -258,8 +257,8 @@ function draw() {
     if (m.mode === "pace") ctx.stroke(smooth(G.lever(state.at)));
     ctx.beginPath(); ctx.moveTo(m.mode === "pace" ? G.x1 : 0, y); ctx.lineTo(W, y); ctx.stroke();
   }
-  const [x, y] = grip(m), k = Math.max(1, Hc / 900), size = (state.held ? 25 : 22) * k; // the knob of a slider: white, lifted by its shadow
-  if (a.grow < 1) return;
+  const [x, y] = grip(m), k = Math.max(1, Hc / 900), size = (state.held ? 25 : 22) * k * ease(a.knob); // the knob of a slider: white, lifted by its shadow
+  if (a.knob <= 0) return;
   const block = (r, color) => { ctx.fillStyle = color; if (plain) { ctx.beginPath(); ctx.roundRect(x - r, y - r, 2 * r, 2 * r, r * 0.42); ctx.fill(); return; } ctx.fillRect(x - r, y - r + 5, 2 * r, 2 * r - 10); ctx.fillRect(x - r + 5, y - r, 2 * r - 10, 2 * r); };
   if (document.activeElement === $("limite")) block(size + 6, css("--ligne"));
   block(size, accent);
@@ -269,58 +268,79 @@ function draw() {
   ctx.stroke();
 }
 
-/* The opening: a thousand squares draw Ronron, he blinks, and they become the thousand futures.
-   Every new decision plays it whole: the squares on screen come back to Ronron first. */
-const OPEN = 3300; // milliseconds
-let shape = null, spots = [], start = []; // where each square is now, and where it was when the opening began
-const inOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2); // leaves slowly, lands softly
+/* The opening: the squares draw Ronron, he blinks, and he stretches into the whole picture, in one move.
+   Every new decision plays it: the squares on screen come back to Ronron first. */
+const OPEN = 3100; // milliseconds
+let scene = null, spots = []; // the squares of this opening; where the squares on screen are now
 const part = (t) => Math.min(1, Math.max(0, t));
+const inOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2); // leaves slowly, lands softly
 
-function reveal() { // the words arrive with the futures
+/* Left stays left and top stays top, so the squares never cross. */
+function ordered(list) {
+  const all = [...list].sort((p, q) => p[0] - q[0] || p[1] - q[1]), out = [];
+  for (let k = 0; k < all.length; k += 40) out.push(...all.slice(k, k + 40).sort((p, q) => p[1] - q[1] || p[0] - q[0]));
+  return out;
+}
+
+/* The picture as squares: one thousand for the futures over time, one thousand for where they end. [x, y, side, colour, is a future over time] */
+function places(m, g, shade, grain) {
+  const at = (pts, x) => { let k = 1; while (k < pts.length - 1 && pts[k][0] < x) k++; const [a, b] = [pts[k - 1], pts[k]]; return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1); };
+  let cells;
+  for (let c = 4; ; c += 0.5) {
+    cells = [];
+    for (let x = 0; x < g.x1 - c / 2; x += c) {
+      const top = at(g.pts[N - 1], x + c / 2), tall = at(g.pts[0], x + c / 2) - top, n = Math.max(1, Math.round(tall / c));
+      for (let k = 0; k < n; k++) cells.push([x, top + (tall * (k + 0.5)) / n - c / 2, c]);
+    }
+    if (cells.length <= N) break;
+  }
+  for (const cell of cells) { // the colour of the future that passes there
+    const x = cell[0] + cell[2] / 2, y = cell[1] + cell[2] / 2;
+    let a = 0, b = N - 1;
+    while (b - a > 1) { const k = (a + b) >> 1; if (at(g.pts[k], x) > y) a = k; else b = k; }
+    cell.push(shade(a), true);
+  }
+  const side = Math.max(1, Math.floor(g.g) - 1);
+  return [...Array.from({ length: N }, (_, i) => cells[i % cells.length]), ...g.land.map(([x, y], i) => [x - side / 2, y - side / 2, side, grain(i), false])];
+}
+
+function reveal() { // the words arrive with the picture
   const main = document.querySelector("main");
   if (main.classList.contains("ouverture")) main.classList.replace("ouverture", "entree");
 }
 
-function open(t, shade, horizon) {
-  const { W, Hc, line } = G, now = t * OPEN, cat = Ronron.squares(), big = Math.floor((Math.min(Hc * 0.72 / 11, W * 0.6 / 15)) / 3) * 3, sub = big / 3;
-  const x0 = W * 0.46 - 7.5 * big, y0 = (Hc - 11 * big) / 2;
-  if (!shape || shape.big !== big) { // each big square is nine small ones; the lowest squares become the lowest futures
-    const cells = cat.flatMap(([x, y, color, eye]) => Array.from({ length: 9 }, (_, k) => [x0 + x * big + (k % 3) * sub, y0 + y * big + Math.floor(k / 3) * sub, color, eye]));
-    while (cells.length < N) cells.push(cells[(cells.length * 377) % cells.length]);
-    const order = Array.from({ length: N }, (_, i) => i).sort((i, j) => G.land[i][1] - G.land[j][1] || G.land[i][0] - G.land[j][0]);
-    cells.length = N; cells.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
-    shape = { big, cells: [] }; order.forEach((i, k) => { shape.cells[i] = cells[k]; });
+function open(now, see) {
+  const { W, Hc } = G, o = scene;
+  if (o.G !== G) { // first frame, or the window changed size
+    const big = Math.floor(Math.min((Hc * 0.72) / 11, (W * 0.6) / 15) / 3) * 3, sub = big / 3, x0 = W * 0.46 - 7.5 * big, y0 = (Hc - 11 * big) / 2;
+    const cat = Ronron.squares().flatMap(([x, y, color, eye]) => Array.from({ length: 9 }, (_, k) => [x0 + x * big + (k % 3) * sub, y0 + y * big + Math.floor(k / 3) * sub, sub - (sub > 7 ? 1 : 0), color, eye]));
+    o.G = G; o.cat = ordered(Array.from({ length: 2 * N }, (_, k) => cat[k % cat.length])); o.end = ordered(see.places());
   }
-  const side = Math.max(1, Math.floor(G.g) - 1), shut = now > 1250 && now < 1400;
-  const leaving = start.some(Boolean) ? part(1 - now / 350) : 0;
-  if (leaving) { ctx.globalAlpha = leaving; ctx.drawImage(low, 0, 0, W, Hc); } // the old futures fade
-  ctx.globalAlpha = Math.max(leaving, part((now - 2300) / 600)); if (ctx.globalAlpha > 0) horizon();
-  ctx.globalAlpha = 1;
-  if (now > 2750) reveal();
-  for (let i = 0; i < N; i++) {
-    const [cx, cy, color, eye] = shape.cells[i], late = ((i * 377) % N) / N;
-    const s = start[i], full = sub - (sub > 7 ? 1 : 0), u = inOut(part((now - 1750 - late * 520) / 900));
-    let x = cx, y = cy, size = full, hue = eye && shut ? "#ff8005" : color;
-    if (u > 0) { // Ronron becomes the futures
-      const [lx, ly] = G.land[i];
-      x += (lx - side / 2 - cx) * u; y += (ly - side / 2 - cy) * u + Math.sin(u * Math.PI) * (late - 0.5) * 190; size += (side - full) * u;
-      if (u > 0.55) hue = shade(i);
-    } else if (s) { // the old futures become Ronron
-      const v = inOut(part((now - late * 350) / 750));
-      x = s[0] + (cx - s[0]) * v; y = s[1] + (cy - s[1]) * v + Math.sin(v * Math.PI) * (late - 0.5) * 190; size = s[2] + (full - s[2]) * v;
-      if (v < 0.45) hue = s[3];
-    } else size *= ease((now - late * 520) / 300); // the very first time, they appear in place
+  const before = o.start.length ? part(1 - now / 300) : 0, after = part((now - 2550) / 500), shut = now > 1250 && now < 1400;
+  if (before) { ctx.globalAlpha = before; see.field(); } // the old futures fade
+  else if (!o.drawn) { see.threads(); o.drawn = true; }
+  if (after) { ctx.globalAlpha = after; see.band(); see.field(); } // the new ones take the place of the squares
+  spots = o.cat.map((c, k) => {
+    const late = ((k * 377) % (2 * N)) / (2 * N), u = inOut(part((now - 1650 - late * 150) / 950)), s = o.start[k], e = o.end[k];
+    const [from, to, t] = u > 0 ? [c, e, u] : [s || c, c, inOut(part((now - late * 150) / 850))];
+    const size = !s && !u ? c[2] * ease((now - late * 520) / 300) : from[2] + (to[2] - from[2]) * t; // the very first time, they appear in place
+    return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, size, u > 0 ? (u > 0.5 ? e[3] : c[3]) : s && t < 0.5 ? s[3] : shut && c[4] ? "#ff8005" : c[3], u > 0 && e[4]];
+  });
+  for (const [x, y, size, hue, over] of spots) {
     if (size <= 0) continue;
-    x = Math.round(x); y = Math.round(y); size = Math.ceil(size);
-    ctx.fillStyle = hue; ctx.fillRect(x, y, size, size); spots[i] = [x, y, size, hue];
+    ctx.globalAlpha = over ? Math.min(1, 2 - 2 * after) : 1; ctx.fillStyle = hue;
+    const l = Math.round(x), t = Math.round(y); ctx.fillRect(l, t, Math.max(1, Math.round(x + size) - l), Math.max(1, Math.round(y + size) - t));
   }
+  ctx.globalAlpha = Math.max(before, part((now - 2200) / 500)); if (ctx.globalAlpha > 0) see.horizon();
+  ctx.globalAlpha = 1;
+  if (now > 2300) reveal();
 }
 
 function opening() {
   const main = document.querySelector("main");
-  shape = null; start = spots.slice(); home();
+  scene = { start: ordered(typeof spots === "function" ? spots() : spots) }; home();
   main.classList.remove("entree"); main.classList.add("ouverture");
-  play({ cat: [0, OPEN], grow: [OPEN, 1400], ...(state.verdict === "fait" && { out: [OPEN + 1400, 1800] }) });
+  play({ cat: [0, OPEN], knob: [OPEN, 250], ...(state.verdict === "fait" && { out: [OPEN + 300, 1800] }) });
 }
 
 const grip = (m) => m.mode === "slot"
@@ -353,7 +373,7 @@ const gone = (i, one, t) => { const far = Math.max(one, N - 1 - one); return Mat
 const chosen = (id) => { let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % N; };
 
 function play(steps) {
-  const rest = { grow: 1, fall: 1, out: steps.out ? 1 : 0, cat: 1 };
+  const rest = { out: steps.out ? 1 : 0, cat: 1, knob: 1 };
   if (still.matches) { state.anim = rest; draw(); return; }
   const run = (state.run = {}), total = Math.max(...Object.values(steps).map(([s, d]) => s + d));
   let last = performance.now(), t = 0; // a slow or hidden page waits: no part is skipped
@@ -483,7 +503,7 @@ function show(p, enter = false) {
   const r = $("limite"); r.disabled = !!state.verdict; r.min = m.min; r.max = m.max; r.step = m.step; r.value = m.value;
   ticks(m); refresh(); if (state.verdict) ending(p, m);
   fit(); G = null; layout();
-  if (state.verdict === "fait") state.anim = { grow: 1, fall: 1, out: 1, cat: 1 };
+  if (state.verdict === "fait") state.anim = { out: 1, cat: 1, knob: 1 };
   const main = document.querySelector("main");
   main.classList.remove("entree", "ouverture");
   if (enter) opening(); else draw();

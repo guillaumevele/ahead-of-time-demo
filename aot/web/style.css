@@ -207,16 +207,13 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 #annuler { background: #e8ebfa; }
 #envoyer:disabled { opacity: .45; }
 
-/* Arrival: the number settles on the line while the futures open. */
+/* Arrival: the words come with the picture, all at once. */
 @media (prefers-reduced-motion: no-preference) {
-  main.entree #decision { animation: pose .9s var(--ressort) both; }
-  main.entree :is(.compte, #temps) { animation: voir .7s ease 1s both; }
-  main.entree :is(h1, footer) { animation: voir .6s ease both; }
+  main.entree :is(#decision, h1, footer, .compte, #temps, #borne) { animation: voir .6s ease both; }
   main.ouverture :is(#decision, h1, footer, .compte, #temps, #borne) { opacity: 0; pointer-events: none; }
   body.bascule #borne.fin { animation: voir .6s ease 2.3s both; }
   body.bascule #coche * { animation: trait .7s ease 1.9s both; }
 }
-@keyframes pose { from { opacity: 0; transform: translateY(26px); } }
 @keyframes voir { from { opacity: 0; } }
 @keyframes trait { from { stroke-dashoffset: 150; } }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { transition: none !important; animation: none !important; } }
