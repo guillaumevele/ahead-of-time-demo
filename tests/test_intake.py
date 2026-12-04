@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aot import forecast as F, intake, sources, unseen
+from aot import forecast as F, intake, sources, tidy, unseen
 from aot.store import Store
 
 
@@ -92,3 +92,41 @@ def test_the_spread_of_a_total_is_measured_not_supposed():
     out = unseen.total(seen, (3, 1))
     assert 0.15 < out["spread"] < 0.3  # 1 / sqrt(24) is 0.2
     assert out["cost_gain"] > 0.1
+
+
+def test_a_log_of_events_is_counted_and_the_unfinished_hour_is_left_out(kit):
+    t = pd.date_range("2026-11-01", "2026-11-20 10:20", freq="7min")
+    pd.DataFrame({"event_time": t, "kind": ["a", "b"] * (len(t) // 2) + ["a"] * (len(t) % 2)}).to_csv(kit / "log.csv", index=False)
+    source, spec = intake.add({"file": str(kit / "log.csv")}, "log", lambda m: json.dumps({"value": tidy.ROWS, "agg": "sum", "unit": "visites"}))
+    assert (source["value"], source["step"], spec["unit"]) == (tidy.ROWS, "hour", "visites")
+    store = Store()
+    try:
+        (report,) = sources.load(store)
+    finally:
+        store.close()
+    assert report["last"].startswith("2026-11-20 08:00")  # 9 h in Paris: the hour of 10:20 is not over
+
+
+@pytest.mark.parametrize("columns, first", [
+    ({"timestamp": lambda t: t.values.astype("datetime64[s]").astype("int64")}, "2026-06-01 00:00"),
+    ({"year": lambda t: t.year, "month": lambda t: t.month, "day": lambda t: t.day, "hour": lambda t: t.hour}, "2026-06-01 00:00"),
+    ({"Date": lambda t: t.strftime("%d/%m/%Y"), "Heures": lambda t: t.strftime("%H:%M")}, "2026-06-01 00:00"),
+])
+def test_the_time_in_seconds_or_in_several_columns(columns, first):
+    t = pd.date_range("2026-06-01", periods=200, freq="h")
+    df = tidy.tidy(pd.DataFrame({k: f(t) for k, f in columns.items()} | {"n": range(200)}))
+    assert len(df.columns) == 2 and str(pd.to_datetime(df[intake.time_column(df)]).iloc[0]).startswith(first)
+    assert str(pd.to_datetime(df[intake.time_column(df)]).iloc[-1])[:16] == "2026-06-09 07:00"
+
+
+def test_amounts_are_numbers_and_codes_stay_codes():
+    df = pd.DataFrame({"d": ["2026-01-01", "2026-01-02"], "ca": ["1 234,50 €", "900,00 €"], "us": ["$1,234.50", "$900.00"], "code": ["0042", "0043"]})
+    out = tidy.tidy(df)
+    assert list(out.ca) == [1234.5, 900.0] and list(out.us) == [1234.5, 900.0] and list(out.code) == ["0042", "0043"]
+    assert tidy.tidy(df[["d", "code"]]) is not None
+
+
+def test_too_little_data_says_so(kit):
+    pd.DataFrame({"date": pd.date_range("2026-11-01", periods=12), "n": range(12)}).to_csv(kit / "c.csv", index=False)
+    with pytest.raises(ValueError, match="12 jours"):
+        intake.add({"file": str(kit / "c.csv")}, "c", lambda m: "{}")

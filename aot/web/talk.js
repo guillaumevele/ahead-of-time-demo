@@ -75,6 +75,12 @@ const STEPS = { data: "Je lis tes données.", think: "Je réfléchis.", forecast
 const parole = (said, asked = "") => { text("dit", said); text("demande", asked); };
 const grow = () => { const t = $("phrase"); t.rows = Math.min(5, t.value.split("\n").length); };
 
+/* Another number of the same data, asked in full. */
+const another = (what) => {
+  const s = current().chart.step_seconds, en = document.documentElement.lang === "en";
+  return en ? `How many ${what} for the next ${s < DAY ? "24 hours" : s < 6 * DAY ? "7 days" : "4 weeks"}?` : `Combien de ${what} prévoir pour les ${s < DAY ? "24 prochaines heures" : s < 6 * DAY ? "7 prochains jours" : "4 prochaines semaines"} ?`;
+};
+
 /* What can be said now, from what is on the page. */
 function ideas() {
   const p = current(), box = $("idees"), out = document.body.dataset.vue === "memo" ? ["Que faut-il retenir ?"] : [];
@@ -83,12 +89,13 @@ function ideas() {
     if (!p.context && p.spec.series_sql.includes("paris_bike")) out.push("Demain c'est férié.");
     else if (p.spec.cost_under === p.spec.cost_over) out.push("En manquer coûte 5 fois plus.");
     if (p.spec.parts) out.push(`Et pour ${p.spec.parts[0]} ?`);
+    if (p.spec.others && out.length < 2) out.push(`Et ${p.spec.others[0]} ?`);
     if (out.length < 2 && document.body.dataset.vue === "decider") out.push(`Pourquoi ${num(p.value)} ?`);
   }
   if (out.length < 2 && p?.kind === "quantity" && p.chart.step_seconds < DAY) out.push(`Combien ${/^[aeiouyhéèêâîô]/i.test(p.spec.unit) ? "d'" : "de "}${p.spec.unit} dans les 7 prochains jours ?`);
   box.replaceChildren(...out.map((t) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = t; b.onclick = () => (/^(Pourquoi|Why) /.test(t) ? tab("pourquoi") : say(b.textContent)); // its steps are already here
+    b.type = "button"; b.textContent = t; b.onclick = () => (/^(Pourquoi|Why) /.test(t) ? tab("pourquoi") : say(p?.spec.others?.some((o) => t === `Et ${o} ?`) ? another(t.slice(3, -2)) : b.textContent)); // its steps are already here
     return b;
   }));
 }

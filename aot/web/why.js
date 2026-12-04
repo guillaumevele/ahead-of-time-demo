@@ -17,6 +17,10 @@ const WORK = {
     const a = parsed(s.output);
     return [a.do === "note" ? "Il comprend que l'équipe sait quelque chose." : a.do === "decide" ? "Il comprend qu'il faut une nouvelle décision." : "Il cherche la réponse dans les chiffres calculés.", "", [["Sa réponse", pre(s.output)]]];
   }],
+  "data.explore": ["Les sujets possibles", "J'essaie ce qui peut se prévoir dans tes données.", (s) => {
+    const t = s.output, list = make("div", "sujets", ...t.map((r) => { const b = make("button", "", make("strong", "", r.column.replaceAll("_", " ")), make("span", "", `${Math.abs(Math.round(r.gain * 100))} % ${r.gain >= 0 ? "d'erreur en moins" : "d'erreur en plus"}`)); b.type = "button"; b.onclick = () => say(another(r.column.replaceAll("_", " "))); return b; }));
+    return [t.length ? "Le mieux prévu, comparé à recopier la semaine d'avant." : "Pas assez d'historique pour comparer.", t.length ? `${t[0].gain >= 0 ? "−" : "+"}${Math.abs(Math.round(t[0].gain * 100))} %` : "", t.length ? [["Touche un sujet pour l'essayer.", list]] : []];
+  }],
   "clickhouse.series": ["ClickHouse", "Il cherche les données.", (s) => {
     const o = s.output, day = new Date(o.sample[1][0]) - new Date(o.sample[0][0]), d = (t) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" }).format(new Date(t));
     const last = bars(o.sample.map(([t, v]) => [new Date(t).toLocaleString("fr-FR", day < 864e5 ? { hour: "numeric" } : { weekday: "short", day: "numeric", month: "short" }), v, num(v)]));
@@ -84,6 +88,6 @@ function why() {
 function follow(s) {
   if (!live) { live = []; }
   live = [...live.filter((x) => x.n !== s.n), s].sort((a, b) => a.n - b.n);
-  if (s.name === "clickhouse.series" && document.body.dataset.vue !== "pourquoi") tab("pourquoi"); else if (document.body.dataset.vue === "pourquoi") why();
+  if (["clickhouse.series", "data.explore"].includes(s.name) && document.body.dataset.vue !== "pourquoi") tab("pourquoi"); else if (document.body.dataset.vue === "pourquoi") why();
 }
 $("trace").addEventListener("click", () => tab("pourquoi"));

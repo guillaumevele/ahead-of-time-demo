@@ -284,3 +284,6 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 @media (max-width: 1000px) { #raisons { grid-area: 2 / 1; overflow: auto; display: block; } #preuve { margin-top: 1em; } #etapes em { display: none; } }
 
 body[data-state="fait"] #coche { stroke: var(--suffit-loin); }
+
+.sujets { display: grid; gap: .4em; } .sujets button { display: flex; justify-content: space-between; gap: 1em; background: #eef1fb; border-radius: 8px; padding: .7em .9em; } .sujets button:hover { background: #dfe4f8; } .sujets span { color: #4c5577; }
+.sujets strong { white-space: nowrap; } .sujets span { text-align: right; }

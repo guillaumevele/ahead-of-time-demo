@@ -107,6 +107,8 @@ def _read_file(store: Store, s: dict) -> pd.DataFrame:
         raise FileNotFoundError(f"source '{s['name']}': file not found: {s['file']}")
     if Path(path.name.removesuffix(".gz")).suffix.lower() in TEXT_FILES:
         df = _read_text(path)
+    elif path.suffix.lower() == ".xlsx":
+        df = max(pd.read_excel(path, sheet_name=None).values(), key=len)  # the longest sheet
     else:
         quoted = str(path.resolve()).replace("\\", "\\\\").replace("'", "\\'")
         df = store.session.query(f"SELECT * FROM file('{quoted}')", "DataFrame")
@@ -123,15 +125,21 @@ def _read_text(path: Path) -> pd.DataFrame:
     import csv
     import gzip
 
-    opener = gzip.open if path.name.endswith(".gz") else open
-    with opener(path, "rt", encoding="utf-8-sig", errors="replace") as f:
+    opener, code = gzip.open if path.name.endswith(".gz") else open, "utf-8-sig"
+    try:
+        with opener(path, "rt", encoding=code) as f:
+            while f.read(1 << 20):
+                pass
+    except UnicodeDecodeError:  # an export from Excel, on Windows
+        code = "cp1252"
+    with opener(path, "rt", encoding=code, errors="replace") as f:
         sample = f.read(64_000)
     head = sample.splitlines()[0] if sample else ""
     try:
         sep = csv.Sniffer().sniff(head, delimiters=",;\t|").delimiter
     except csv.Error:
         sep = ","
-    df = pd.read_csv(path, sep=sep, encoding="utf-8-sig", decimal="," if sep == ";" else ".")
+    df = pd.read_csv(path, sep=sep, encoding=code, encoding_errors="replace", decimal="," if sep == ";" else ".")
     df.columns = [str(c).strip() for c in df.columns]
     return df
 
@@ -213,6 +221,8 @@ def to_series(df: pd.DataFrame, s: dict) -> pd.Series:
         raise ValueError(f"source '{s['name']}': no row has a readable time in '{s['time']}'")
     r = y.resample(STEPS[s["step"]], label="left", closed="left")
     out = getattr(r, AGGS[s["agg"]])(**({"min_count": 1} if s["agg"] == "sum" else {})).astype(float)
+    if s["agg"] in ("sum", "count") and len(out) > 2 and y.index.nunique() > 1.5 * r.ngroups and y.index[-1] - out.index[-1] < 0.8 * (out.index[-1] - out.index[-2]):
+        out, r = out.iloc[:-1], y[y.index < out.index[-1]].resample(STEPS[s["step"]], label="left", closed="left")  # the last step is not over yet
     return out.fillna(0.0) if s["empty"] == "zero" else out.mask(r.count() == 0)
 
 

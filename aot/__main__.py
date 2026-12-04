@@ -73,20 +73,21 @@ def _add(args) -> int:
         print(json.dumps(o, ensure_ascii=False), flush=True)
 
     line({"step": "data"})
+    tracer = tracing.from_env(lambda s: line({"done" if "ms" in s else "doing": s}))
     try:
         if args.file:
             path = Path(args.file).resolve()
-            source, spec = intake.add({"file": str(path)}, path.name.split(".")[0])
+            source, spec = intake.add({"file": str(path)}, path.name.split(".")[0], tracer=tracer)
         else:
             sql = sys.stdin.read().strip().rstrip(";")
             table = re.search(r"\bfrom\s+[`\"]?([\w.]+)", sql, re.IGNORECASE)
-            source, spec = intake.add({"cloud_sql": sql}, table[1].split(".")[-1] if table else "requete")
+            source, spec = intake.add({"cloud_sql": sql}, table[1].split(".")[-1] if table else "requete", tracer=tracer)
         data = _data()
         try:
             y = generic.series(data, spec["series_sql"])
         finally:
             data.close()
-        r = generic.propose(_Log(), spec, tracing.from_env(lambda s: line({"done" if "ms" in s else "doing": s})), y=y, allow_untraced=args.allow_untraced, say=lambda step: line({"step": step}))
+        r = generic.propose(_Log(), spec, tracer, y=y, allow_untraced=args.allow_untraced, say=lambda step: line({"step": step}))
         line({"end": {"do": "proposed", "id": r["id"], "data": source["about"]} if r["status"] == "proposed" else
               {"do": "answer", "text": "Les données sont prêtes, mais l'agent n'a pas trouvé de proposition valable. Pose-moi une question."}})
     except (OSError, ValueError, tracing.UntracedRunError) as err:
