@@ -78,8 +78,10 @@ const grow = () => { const t = $("phrase"); t.rows = Math.min(5, t.value.split("
 function ideas() {
   const p = current(), box = $("idees"), out = document.body.dataset.vue === "memo" ? ["Que faut-il retenir ?"] : [];
   if (!out.length && p?.kind === "quantity" && p.status === "proposed") {
-    if (!p.context) out.push(p.spec.series_sql.includes("paris_bike") || p.spec.cost_under !== p.spec.cost_over ? "Demain c'est férié." : "En manquer coûte 5 fois plus.");
-    out.push(p.spec.parts ? `Et pour ${p.spec.parts[0]} ?` : `Pourquoi ${num(p.value)} ?`);
+    if (!p.context && p.spec.series_sql.includes("paris_bike")) out.push("Demain c'est férié.");
+    else if (p.spec.cost_under === p.spec.cost_over) out.push("En manquer coûte 5 fois plus.");
+    if (p.spec.parts) out.push(`Et pour ${p.spec.parts[0]} ?`);
+    if (out.length < 2) out.push(`Pourquoi ${num(p.value)} ?`);
   }
   if (out.length < 2 && p?.kind === "quantity" && p.chart.step_seconds < DAY) out.push(`Combien ${/^[aeiouyhéèêâîô]/i.test(p.spec.unit) ? "d'" : "de "}${p.spec.unit} dans les 7 prochains jours ?`);
   box.replaceChildren(...out.map((t) => {
@@ -106,7 +108,7 @@ async function say(words, file = null) {
       await load(); state.list.forEach((p) => state.seen.add(p.id));
       const p = state.list.find((q) => q.id === end.id), before = p.context?.before?.value;
       tab("decider"); show(p, true);
-      parole(end.data ? `J'ai compris : ${end.data}. Voici une première proposition.` : before === undefined ? "Voici ma proposition. C'est toi qui décides." : `Je passe de ${num(before)} à ${num(p.value)}. C'est toi qui décides.`, words);
+      parole(end.data ? `J'ai compris : ${end.data}. Pour l'instant, trop ou pas assez coûte pareil. Qu'est-ce qui est pire ?` : before === undefined ? "Voici ma proposition. C'est toi qui décides." : `Je passe de ${num(before)} à ${num(p.value)}. C'est toi qui décides.`, words);
     } else parole(end.text, words);
   } catch (e) { parole(e.message || "Je n'ai pas pu répondre. Rien n'a changé.", words); }
   finally { send.disabled = false; busy(false); ideas(); }

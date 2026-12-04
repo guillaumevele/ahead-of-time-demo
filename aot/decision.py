@@ -38,6 +38,7 @@ import math
 import os
 import tomllib
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
@@ -166,7 +167,7 @@ def reference(spec: dict, table: pd.DataFrame) -> dict:
         col = _nearest_col(table, critical_level(spec))
         agg = table[col].sum() if spec["aggregate"] == "sum" else table[col].max()
         return {"value": round(float(agg), 3), "quantile": col, "critical_level": round(critical_level(spec), 3),
-                "note": "per-step quantiles summed: an approximation of the quantile of the total"
+                "note": "per-step quantiles summed, their spread measured on hidden periods when there are enough (aot/unseen.py)"
                 if spec["aggregate"] == "sum" else "busiest step"}
     if kind == "window":
         d = spec["duration"]
@@ -307,8 +308,13 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
             obs.update(output=table.to_dict("records"))
         with tracer.observe("tool", "backtest", input={"horizon": spec["horizon"]}) as obs:
-            tested = unseen.score(y, spec["horizon"])  # on the same data, hidden periods
+            whole = spec["kind"] == "quantity" and spec["aggregate"] == "sum"
+            tested = unseen.score(y, spec["horizon"], costs=(spec["cost_under"], spec["cost_over"]) if whole else None)  # same data, hidden periods
             obs.update(output=tested)
+        if tested and "spread" in tested:  # the hours are not all high together: measured on the hidden periods
+            mid = fc.median[:, None]
+            fc = replace(fc, quantiles=mid + tested["spread"] * (fc.quantiles - mid))
+            table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
         context, told = None, ""
         if note:
             from . import note as N
@@ -345,7 +351,7 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             result = {"id": action_id, "status": "invalid", "reason": reason}
         else:
             proposal |= {"llm_model": os.environ.get("MISTRAL_MODEL", "mistral-large-4"), "action": spec["name"], "kind": spec["kind"], "spec": spec,
-                         "forecast_model": F.MODEL_ID, "trace_id": trace_id, "chart": chart(y, fc), "tested": tested}
+                         "forecast_model": F.MODEL_ID, "trace_id": trace_id, "chart": chart(y, fc), "tested": tested, "trace_url": tracer.url(trace_id)}
             if context:
                 proposal["context"] = context
             store.log_event(action_id, "proposed", "agent:mistral", proposal)

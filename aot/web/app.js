@@ -490,6 +490,7 @@ function show(p, enter = false) {
   state.verdict = p.status === "proposed" ? null : p.status === "rejected" ? "refus" : "fait";
   body.dataset.state = state.verdict || "question"; body.dataset.mode = m.mode;
   text("question", question(p, d));
+  const t = $("trace"); t.hidden = !p.trace_url; if (p.trace_url) t.href = p.trace_url;
   if (m.mode === "slot") {
     const s = d.times[m.value], e = new Date(s.getTime() + m.len * p.chart.step_seconds * 1000);
     squares($("chiffre"), `${d.hour(s)} à ${d.hour(e)}`); precise(clean(p.action_text || ""), d.day(s));
@@ -522,8 +523,12 @@ function refresh() {
 
 /* How the forecast did on the same data, on periods hidden from it. */
 function proof(p) {
-  const { periods: n, gain, unseen } = p.tested, days = (p.spec.horizon * p.chart.step_seconds) / DAY, g = Math.round(Math.abs(gain) * 100);
+  const { periods: n, gain, unseen, cost_gain: cost } = p.tested, days = (p.spec.horizon * p.chart.step_seconds) / DAY, g = Math.round(Math.abs(gain) * 100);
   const what = days === 1 ? `jours ${unseen ? "jamais vus par le modèle" : "du passé, cachés au modèle"}` : `${days === 7 ? "semaines" : "périodes"} ${unseen ? "jamais vues par le modèle" : "du passé, cachées au modèle"}`;
+  if (cost !== undefined) {
+    const c = Math.round(Math.abs(cost) * 100);
+    return `Testé sur ${n} ${what}\u00a0: décider ainsi aurait coûté ${c < 1 ? "autant" : `${c} % de ${cost > 0 ? "moins" : "plus"}`} que recopier la semaine d'avant.`.replace("autant que", "autant que de");
+  }
   return `Testé sur ${n} ${what}\u00a0: ${g < 1 ? "aussi juste que recopier la semaine d'avant" : gain > 0 ? `${g} % d'erreur en moins qu'en recopiant la semaine d'avant` : `recopier la semaine d'avant fait mieux, de ${g} %`}.`;
 }
 

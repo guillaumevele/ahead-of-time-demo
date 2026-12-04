@@ -113,6 +113,7 @@ mark { background: var(--equipe); color: var(--encre); padding: .05em .28em; mar
 body:not(.essai) #retour { display: none; }
 #gestes { display: grid; grid-template-columns: auto auto; gap: .6em .7em; text-align: center; }
 #gestes p { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: .94em; color: var(--doux); }
+#gestes a { color: inherit; pointer-events: auto; white-space: nowrap; }
 body:not([data-state="question"]) #gestes { display: none; }
 .capsule { background: var(--voile); clip-path: var(--coin); border-radius: var(--rond); font-size: 1.26em; font-weight: 700; letter-spacing: -.018em; line-height: 1; padding: .78em 1.2em .82em; white-space: nowrap; text-align: center; }
 .capsule:hover { background: var(--voile-fort); }

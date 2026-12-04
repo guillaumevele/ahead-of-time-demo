@@ -81,3 +81,14 @@ def test_one_part_of_the_data_and_only_parts_that_exist(kit):
         intake.part("v", {"Magasin": "Nice"})
     with pytest.raises(ValueError):
         intake.part("v", {"Salaire": "x"})
+
+
+def test_the_spread_of_a_total_is_measured_not_supposed():
+    """Hours that vary on their own: adding all their high cases would exaggerate the risk about fivefold."""
+    rng, levels = np.random.default_rng(3), np.array([0.1, 0.25, 0.5, 0.75, 0.9])
+    row = 100 + 10 * np.array([-1.28, -0.67, 0, 0.67, 1.28])
+    fc = F.QuantileForecast(levels, np.tile(row, (24, 1)))
+    seen = [(rng.normal(100, 10, 24).sum(), fc, rng.normal(100, 10, 24).sum()) for _ in range(40)]
+    out = unseen.total(seen, (3, 1))
+    assert 0.15 < out["spread"] < 0.3  # 1 / sqrt(24) is 0.2
+    assert out["cost_gain"] > 0.1

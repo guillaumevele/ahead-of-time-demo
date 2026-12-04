@@ -147,6 +147,7 @@ def test_daily_team_data_works_with_trends_and_decisions(store, tmp_path, monkey
         return F.QuantileForecast(np.array([0.1, 0.5, 0.9]), np.stack([m - 10, m, m + 10], axis=1))
 
     monkeypatch.setattr(F, "timestral_forecast", fake)
+    monkeypatch.setattr(decision.unseen, "score", lambda *a, **k: None)
     spec = {"name": "stock", "question": "Combien commander ?", "series_sql": "ventes", "horizon": 7, "unit": "pièces",
             "kind": "quantity", "cost_under": 4, "cost_over": 1, "action": "commander {value} pièces"}
     out = decision.propose(store, spec, tracing.Tracer(None), allow_untraced=True,

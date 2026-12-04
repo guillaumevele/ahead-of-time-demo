@@ -50,7 +50,8 @@ def run(store, s, llm):
     return decision.propose(store, s, tracing.Tracer(None), llm=llm, allow_untraced=True)
 
 
-def test_quantity_reference_uses_the_cost_quantile_and_records_the_gap(store, stub_timestral):
+def test_quantity_reference_uses_the_cost_quantile_and_records_the_gap(store, stub_timestral, monkeypatch):
+    monkeypatch.setattr(decision.unseen, "score", lambda *a, **k: None)  # no hidden period: the raw forecast
     r = run(store, QUANTITY, answering(value=1000))
     assert r["status"] == "proposed"
     # critical level 4/(4+1) = 0.8 -> nearest stub column q90; sum of (median + 20) over 8 steps

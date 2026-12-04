@@ -98,6 +98,8 @@ def decision_facts(p: dict | None) -> dict:
     if t := p.get("tested"):
         facts["tested_on_hidden_periods"] = {"periods": t["periods"], "result": f"the forecast makes {abs(round(t['gain'] * 100))} % {'less' if t['gain'] >= 0 else 'more'} error than copying the week before",
                                              "the_model_could_not_have_seen_them": t["unseen"]}
+        if "cost_gain" in t:
+            facts["tested_on_hidden_periods"]["cost"] = f"deciding this way would have cost {abs(round(t['cost_gain'] * 100))} % {'less' if t['cost_gain'] >= 0 else 'more'} than copying the week before"
     if c := p.get("context"):
         facts["team_message"] = {"words": c["quote"], "before_the_message": round(c["before"].get("value", 0)),
                                  "change": f"{round(abs(c['factor'] - 1) * 100)} % {'less' if c['factor'] < 1 else 'more'}",
@@ -139,6 +141,8 @@ def _spec(a: dict, known: dict) -> dict:
     if only := mine.get(a["series"], {}).get("only"):  # still about this shop
         spec["part"] = ", ".join(only.values())
     units = UNITS | {k: s["unit"] for k, s in mine.items() if s.get("unit")}
+    if cuts := not only and mine.get(a["series"], {}).get("parts"):
+        spec["parts"] = min(cuts.values(), key=len)[:3]
     if a["series"] in units:
         spec["unit"] = units[a["series"]]
     return D.validate_spec(spec | {"name": f"{a['series']}-{a.get('kind')}".replace("_", "-"), "series_sql": a["series"]})

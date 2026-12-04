@@ -36,6 +36,12 @@ class Tracer:
     def trace_id(self) -> str | None:
         return self.client.get_current_trace_id() if self.client else None
 
+    def url(self, trace_id: str | None) -> str | None:
+        try:
+            return self.client.get_trace_url(trace_id=trace_id) if self.client and trace_id else None
+        except Exception:  # only a link
+            return None
+
     def score(self, trace_id: str | None, name: str, value: float, comment: str = "") -> None:
         """A mark on the trace of the run: how good the forecast is, what the person decided."""
         if self.client and trace_id:
