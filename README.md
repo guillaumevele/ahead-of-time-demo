@@ -115,6 +115,9 @@ of the model. This is not the preregistered study above.
 
 Ask for a part of the data ("And for Paris?"): the column and the value must exist. The person's answer and the result
 of the test are written as scores on the agent's trace in Langfuse (`human_decision`, `backtest_gain`).
+The **Why** tab shows every step of the agent as it happens, then keeps them with the proposal in ClickHouse: the
+query and its rows, the forecast, the hidden test, the cost of a mistake, what the team said, the model's answer, and
+the check by code. A person says yes by holding a button (or with Face ID, an authenticator app, or the terminal's code).
 
 Timestral can also take known future events as covariates. `scripts/compare_covariates.py` compares that with the
 correction measured on past days: on the six replayed holidays, the mean error is 1,266 bikes a day with the covariate

@@ -666,7 +666,7 @@ function ask(verdict) {
   $("maniere").replaceChildren(...Object.entries(WAYS).filter(([k]) => can[k]).map(([k, t]) => new Option(t, k)));
   way = can[keep("maniere")] ? keep("maniere") : state.mine ? "hold" : "code"; $("maniere").value = way;
   choice(); $("feuille").showModal();
-  if (!$("nom").value) $("nom").focus(); else if (no) $("raison").focus();
+  if (!$("nom").value) $("nom").focus(); else if (no) $("raison").focus(); else if (way === "hold") finger.focus({ focusVisible: false });
 }
 
 /* One way at a time on the sheet. */
@@ -769,8 +769,9 @@ async function down() {
     if (press !== me) return;
     me.p = Math.min(1, (now - t0) / 1000 / state.hold.needs); pressing(me.p);
     if (me.p < 1) return requestAnimationFrame(tick);
-    me.done = true;
+    const said = $("consigne").textContent; me.done = true; text("consigne", "C'est noté. J'enregistre ta décision."); finger.classList.add("garde");
     try { const [, { hold }] = await token; if (await answer({ hold })) { press = null; return; } } catch { wrong("L'écran ne répond plus. Est-il toujours lancé dans le terminal ?"); }
+    finally { finger.classList.remove("garde"); text("consigne", said); }
     press = null; pressing(0);
   };
   requestAnimationFrame(tick);
