@@ -55,3 +55,9 @@ def test_the_memory_never_tells_what_happened_before_the_person_answers(page, mo
     (done,) = memo.stories([p | {"status": "executed_dry_run", "decided": {"by": "alice", "at": "", "reason": ""}}], data)
     assert "real" not in [s["kind"] for s in waiting["sheets"]]
     assert done["sheets"][-1]["text"] == "2 000 vélos. Il en restait 640."
+
+
+def test_the_lessons_are_computed():
+    out = memo.lessons([{"id": "a", "before": 11523.1, "real": 7867.0, "unit": "passages"}])
+    assert out[0]["text"] == "Sans lui, on prévoyait 11 523 passages. Il y en a eu 7 867."
+    assert "48 %" in out[1]["text"] and "13 heures" in out[2]["text"]

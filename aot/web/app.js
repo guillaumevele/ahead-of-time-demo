@@ -199,10 +199,10 @@ function draw() {
   const plain = body.dataset.style === "sobre", CELL = plain ? 1 / Math.min(devicePixelRatio || 1, 2) : 5; // one square of the futures
   const accent = css("--accent"), holds = css("--suffit"), fails = css("--manque");
   HOLDS = ramp(rgb("--suffit"), rgb("--suffit-loin")); FAILS = ramp(rgb("--manque"), rgb("--manque-loin"));
-  const a = state.anim || { grow: 1, fall: 1, out: 0 };
+  const a = state.anim || { grow: 1, fall: 1, out: 0, cat: 1 };
   ctx.lineCap = "butt";
   const horizon = () => { ctx.fillStyle = ink; const t = body.dataset.style === "sobre" ? 2 : 5; ctx.fillRect(0, line - t / 2, W, t); };
-  if (!m) { horizon(); return; }
+  if (!m) { if (state.ready) horizon(); return; }
 
   const slot = m.mode === "slot", limit = slot ? state.limit : state.at, done = state.verdict, one = done === "fait" ? chosen(m.p.id) : -1;
   const reach = slot ? N / 2 : Math.max(...[m.end[0], m.end[N - 1]].map((e) => Math.abs(e - limit))) || 1;
@@ -212,6 +212,7 @@ function draw() {
     return (beyond(m, i, limit) && !slot ? FAILS : HOLDS)[Math.min(SHADES - 1, Math.floor((far / reach) * SHADES))];
   };
 
+  if (a.cat < 1) return open(a.cat, shade, horizon);
   if (slot) { ctx.fillStyle = css("--creneau"); ctx.fillRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line); }
   low.width = Math.ceil(W / CELL); low.height = Math.ceil(Hc / CELL);
   soft.setTransform(1 / CELL, 0, 0, 1 / CELL, 0, 0);
@@ -265,6 +266,41 @@ function draw() {
   ctx.stroke();
 }
 
+/* The opening: a thousand squares draw Ronron, he blinks, and they become the thousand futures. */
+const OPEN = 3300; // milliseconds
+let shape = null;
+
+function open(t, shade, horizon) {
+  const { W, Hc, line } = G, now = t * OPEN, cat = Ronron.squares(), big = Math.floor((Math.min(Hc * 0.72 / 11, W * 0.6 / 15)) / 3) * 3, sub = big / 3;
+  const x0 = W * 0.46 - 7.5 * big, y0 = (Hc - 11 * big) / 2;
+  if (!shape || shape.big !== big) { // each big square is nine small ones; the lowest squares become the lowest futures
+    const cells = cat.flatMap(([x, y, color, eye]) => Array.from({ length: 9 }, (_, k) => [x0 + x * big + (k % 3) * sub, y0 + y * big + Math.floor(k / 3) * sub, color, eye]));
+    while (cells.length < N) cells.push(cells[(cells.length * 377) % cells.length]);
+    const order = Array.from({ length: N }, (_, i) => i).sort((i, j) => G.land[i][1] - G.land[j][1] || G.land[i][0] - G.land[j][0]);
+    cells.length = N; cells.sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+    shape = { big, cells: [] }; order.forEach((i, k) => { shape.cells[i] = cells[k]; });
+  }
+  const side = Math.max(1, Math.floor(G.g) - 1), shut = now > 1250 && now < 1400;
+  ctx.globalAlpha = Math.max(0, (now - 2300) / 600); if (ctx.globalAlpha > 0) horizon();
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < N; i++) {
+    const [cx, cy, color, eye] = shape.cells[i], late = ((i * 377) % N) / N;
+    const born = ease((now - late * 520) / 300); if (born <= 0) continue;
+    const fly = Math.min(1, Math.max(0, (now - 1750 - late * 520) / 900)), u = fly < 0.5 ? 4 * fly ** 3 : 1 - (2 - 2 * fly) ** 3 / 2; // leaves slowly, lands softly
+    const [lx, ly] = G.land[i], arc = Math.sin(u * Math.PI) * (late - 0.5) * 190, size = (sub - (sub > 7 ? 1 : 0)) * born * (1 - u) + side * u;
+    ctx.fillStyle = u > 0.55 ? shade(i) : eye && shut ? "#ff8005" : color;
+    ctx.fillRect(Math.round(cx + (lx - side / 2 - cx) * u), Math.round(cy + (ly - side / 2 - cy) * u + arc), Math.ceil(size), Math.ceil(size));
+  }
+}
+
+function opening() {
+  const main = document.querySelector("main");
+  shape = null; home();
+  main.classList.remove("entree", "ouverture"); void main.offsetWidth; main.classList.add("entree", "ouverture");
+  setTimeout(() => main.classList.remove("ouverture"), OPEN + 1800);
+  play({ cat: [0, OPEN], grow: [OPEN, 1400] });
+}
+
 const grip = (m) => m.mode === "slot"
   ? [((state.at + m.len / 2) / m.H) * G.x1, m.sign > 0 ? G.line + 36 : G.floor - G.heap - 30] : [G.x1, G.y(state.at)];
 
@@ -295,7 +331,7 @@ const gone = (i, one, t) => { const far = Math.max(one, N - 1 - one); return Mat
 const chosen = (id) => { let h = 2166136261; for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % N; };
 
 function play(steps) {
-  const rest = { grow: 1, fall: 1, out: steps.out ? 1 : 0 };
+  const rest = { grow: 1, fall: 1, out: steps.out ? 1 : 0, cat: 1 };
   if (still.matches) { state.anim = rest; draw(); return; }
   const t0 = performance.now(), run = (state.run = {}), total = Math.max(...Object.values(steps).map(([s, d]) => s + d));
   const tick = (now) => {
@@ -390,6 +426,7 @@ function ticks(m) {
 /* ---------- screens ---------- */
 
 function show(p, enter = false) {
+  state.ready = true;
   state.id = p?.id ?? null; state.run = null; state.anim = null;
   $("suite").hidden = true; body.classList.remove("essai");
   const pending = state.list.filter((q) => q.status === "proposed");
@@ -423,11 +460,12 @@ function show(p, enter = false) {
   const r = $("limite"); r.disabled = !!state.verdict; r.min = m.min; r.max = m.max; r.step = m.step; r.value = m.value;
   ticks(m); refresh(); if (state.verdict) ending(p, m);
   fit(); G = null; layout();
-  if (state.verdict === "fait") state.anim = { grow: 1, fall: 1, out: 1 };
+  if (state.verdict === "fait") state.anim = { grow: 1, fall: 1, out: 1, cat: 1 };
   const main = document.querySelector("main");
   main.classList.remove("entree");
   if (enter) { void main.offsetWidth; main.classList.add("entree"); }
-  if (enter && !state.verdict) play({ grow: [100, 1700], fall: [1000, 1700] }); else draw();
+  if (enter && !state.verdict && !state.opened) { state.opened = true; opening(); }
+  else if (enter && !state.verdict) play({ grow: [100, 1700], fall: [1000, 1700] }); else draw();
   if (state.verdict && pending.length) $("suite").hidden = false;
 }
 

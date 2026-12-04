@@ -46,7 +46,8 @@ def _ask(args) -> int:
     current = next((p for p in everything if p["id"] == args.id), None)
     data = _data()
     try:
-        told = memo.known(memo.stories(everything[:12], data))
+        told = memo.stories(everything[:12], data)
+        told = memo.known(told) + [{"to_remember": memo.lessons(told)}]
         line({"end": ask.run(sys.stdin.read(), current, data, _Log(), tracing.from_env(), history=told,
                              say=lambda step: line({"step": step}), allow_untraced=args.allow_untraced)})
     except (ValueError, tracing.UntracedRunError) as err:
@@ -58,7 +59,7 @@ def _ask(args) -> int:
 
 
 def _memo(args) -> int:
-    """The stories first, then the lessons the agent draws from them: one JSON object per line."""
+    """How each decision was made, what happened, and three lessons."""
     from . import memo, screen
 
     everything = screen.proposals(DEFAULT_DB_PATH, replaced=False)
@@ -67,11 +68,7 @@ def _memo(args) -> int:
         told = memo.stories(everything[:12], data)
     finally:
         data.close()
-    print(json.dumps({"stories": told, "replayed": memo.replayed()}, ensure_ascii=False), flush=True)
-    tracer = tracing.from_env()
-    with tracer.observe("agent", "memo", input={"decisions": len(told)}):
-        print(json.dumps({"lessons": memo.lessons(told, tracer)}, ensure_ascii=False), flush=True)
-    tracer.flush()
+    print(json.dumps({"stories": told, "replayed": memo.replayed(), "lessons": memo.lessons(told)}, ensure_ascii=False), flush=True)
     return 0
 
 

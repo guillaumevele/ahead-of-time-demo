@@ -253,7 +253,8 @@ The field at the bottom talks to the agent, which can answer or propose, never a
 - what the team knows ("tomorrow is a public holiday"): see the next section.
 
 The Mémo tab tells how each decision was made (forecast, team's message, comparable days, the person's
-answer) and what happened next, once the person has answered. The agent writes three lessons from it.
+answer) and what happened next, once the person has answered. Three lessons are computed from it, and the agent
+can be asked about them.
 Two styles, one button: a plain one by default, and a graphic one. Ronron, the cat, is a nod to
 Mistral's cat, drawn for this project.
 

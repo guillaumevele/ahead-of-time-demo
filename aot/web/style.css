@@ -12,7 +12,7 @@ body[data-style="sobre"] {
   --fond: #f5f6fa; --craie: #10173a; --doux: #565e7d; --voile: #e6e9f3; --voile-fort: #d9def0;
   --accent: #2338d9; --accent-fort: #1b2cb4; --sur-accent: #ffffff; --ligne: #10173a;
   --suffit: #2338d9; --suffit-loin: #a9b5fb; --manque: #e4590c; --manque-loin: #ffbe85; --eteint: #b4bad0; --creneau: rgb(35 56 217 / .1);
-  --collier: #2338d9; --coin: none; --rond: 10px; --chat: 90px;
+  --collier: #2338d9; --coin: none; --rond: 10px; --chat: 105px;
 }
 /* Graphic: everything the machine works out is made of squares. */
 body[data-style="graphique"] {
@@ -121,7 +121,7 @@ body[data-state="fait"] #coche { display: block; }
 /* ---------- Ronron and the field ---------- */
 
 #parler { grid-area: 2 / 1 / auto / -1; padding-top: .8em; display: grid; grid-template-columns: clamp(236px, 19vw, 330px) minmax(0, 1fr) auto; }
-#chat { grid-area: 1 / 1 / 3 / 2; align-self: end; justify-self: end; margin: 0 .2em 2.4vh 0; width: var(--chat); height: calc(var(--chat) / 15 * 13); }
+#chat { grid-area: 1 / 1 / 3 / 2; align-self: end; justify-self: end; margin: 0 .2em 2.4vh 0; width: var(--chat); height: var(--chat); }
 #ronron { display: block; width: 100%; height: 100%; }
 #chat:active { transform: none; }
 #bulle { grid-area: 1 / 2; }
@@ -211,6 +211,8 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
   main.entree #decision { animation: pose .9s var(--ressort) both; }
   main.entree :is(.compte, #temps) { animation: voir .7s ease 1.5s both; }
   main.entree :is(h1, footer) { animation: voir .6s ease both; }
+  main.ouverture :is(#decision, h1, footer) { animation-delay: 2.75s; }
+  main.ouverture :is(.compte, #temps) { animation-delay: 3.6s; }
   body.bascule #borne.fin { animation: voir .6s ease 2.3s both; }
   body.bascule #coche * { animation: trait .7s ease 1.9s both; }
 }

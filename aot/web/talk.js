@@ -47,6 +47,7 @@ function tab(name) {
   document.body.dataset.vue = name;
   for (const b of document.querySelectorAll("#onglets button")) b.setAttribute("aria-selected", String(b.dataset.vue === name));
   $("scene").hidden = name !== "decider"; $("memo").hidden = name !== "memo";
+  ideas();
   if (name === "memo") remember();
 }
 for (const b of document.querySelectorAll("#onglets button")) b.addEventListener("click", () => tab(b.dataset.vue));
@@ -74,8 +75,8 @@ const grow = () => { const t = $("phrase"); t.rows = Math.min(5, t.value.split("
 
 /* What can be said now, from what is on the page. */
 function ideas() {
-  const p = current(), box = $("idees"), out = [];
-  if (p?.kind === "quantity" && p.status === "proposed") {
+  const p = current(), box = $("idees"), out = document.body.dataset.vue === "memo" ? ["Que faut-il retenir ?"] : [];
+  if (!out.length && p?.kind === "quantity" && p.status === "proposed") {
     if (!p.context) out.push("Demain c'est férié.");
     out.push(`Pourquoi ${num(p.value)} ?`);
   }
@@ -96,7 +97,7 @@ async function say(words) {
   try {
     let end = null;
     for await (const x of lines("/api/ask", { id: state.id || "", text: words })) {
-      if (x.step) parole(STEPS[x.step] || STEPS.think, words);
+      if (x.step) { parole(STEPS[x.step] || STEPS.think, words); Ronron.step(x.step); }
       if (x.end) end = x.end;
     }
     if (!end) throw new Error("");
@@ -134,7 +135,7 @@ async function remember() {
   const key = state.list.map((p) => p.id + p.status).join();
   if (key === remembered || Ronron.busy) return;
   if (!remembered) $("lecons").replaceChildren(make("li", "attente", "Je relis nos décisions."));
-  busy(true);
+  busy(true); Ronron.step("read");
   try {
     for await (const x of lines("/api/memo", {})) {
       if (x.stories) {
@@ -154,9 +155,12 @@ async function remember() {
     }
   } catch { $("lecons").replaceChildren(make("li", "attente", "Je n'ai pas pu relire nos décisions. Réessaie.")); }
   finally { busy(false); }
+  if ($("lecons").textContent === "Je relis nos décisions.") $("lecons").replaceChildren(make("li", "attente", "Je n'ai pas pu relire nos décisions. Rouvre le mémo."));
 }
 
 /* ---------- start ---------- */
+
+$("chat").addEventListener("dblclick", () => { if (current()) { tab("decider"); opening(); } }); // the opening again, for a room
 
 try { document.body.dataset.style = localStorage.getItem("style") || "sobre"; } catch { /* private mode */ }
 text("style", document.body.dataset.style === "sobre" ? "Style graphique" : "Style sobre");
