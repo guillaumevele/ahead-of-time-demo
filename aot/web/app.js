@@ -208,7 +208,7 @@ function draw() {
   const horizon = () => { ctx.fillStyle = ink; const t = body.dataset.style === "sobre" ? 2 : 5; ctx.fillRect(0, line - t / 2, W, t); };
   if (!m) { if (state.ready) horizon(); return; }
 
-  const slot = m.mode === "slot", limit = slot ? state.limit : state.at, done = state.verdict, one = done === "fait" ? chosen(m.p.id) : -1;
+  const slot = m.mode === "slot", limit = slot ? state.limit : state.at, done = state.verdict, one = done === "fait" || (a.held && a.out) ? chosen(m.p.id) : -1;
   const reach = slot ? N / 2 : Math.max(...[m.end[0], m.end[N - 1]].map((e) => Math.abs(e - limit))) || 1;
   const shade = (i) => {
     if (done === "refus") return css("--eteint");
@@ -615,68 +615,89 @@ for (const ev of ["pointerup", "pointercancel"]) canvas.addEventListener(ev, (e)
 /* ---------- saying yes or no ---------- */
 
 const LOCKED = "Trop de codes faux. Relance l'écran depuis le terminal.";
-let asked = null;
+const WAYS = { hold: "Rester appuyé", face: "Face ID ou Touch ID", app: "Google Authenticator", code: "Code du terminal" };
+let asked = null, way = "hold";
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch { return ""; } };
+
+/* The key that came with the terminal's address: it says that a person opened this page. */
+if (location.hash.startsWith("#cle=")) { keep("cle", location.hash.slice(5)); history.replaceState(null, "", location.pathname); }
+const mine = () => ({ "X-Device": keep("cle") });
+const api = async (path, data) => { const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", ...mine() }, body: JSON.stringify(data) }); return [r, await r.json()]; };
 
 /* Face ID or Touch ID: the device signs this answer, and only this one. */
 const b64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 const bytes = (s) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
 let query = null; // asked ahead: a face can only be asked right after the click
-const api = async (path, data) => { const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }); return [r, await r.json()]; };
-const secure = () => window.isSecureContext && window.PublicKeyCredential;
 async function prepare(verdict, id) {
   query = null;
-  if (!secure()) return;
-  try { const [, q] = await api("/api/key", { verdict, id }); if (q.origin === location.origin) query = { ...q, verdict, id }; } catch { /* the code is enough */ }
+  if (!window.isSecureContext || !window.PublicKeyCredential) return;
+  try { const [, q] = await api("/api/key", { verdict, id }); const [, n] = q.ids.length ? [0, q] : await api("/api/key", { add: true }); if (n.origin === location.origin) query = { ...n, id }; } catch { /* another way, then */ }
 }
-async function sign(verdict, id) {
-  if (!query || query.id !== id || query.verdict !== verdict) await prepare(verdict, id);
-  const q = query; query = null;
-  if (!q?.ids.length) return null;
-  const c = await navigator.credentials.get({ publicKey: { challenge: bytes(q.challenge), rpId: q.rp, userVerification: "required", allowCredentials: q.ids.map((k) => ({ type: "public-key", id: bytes(k) })) } });
-  return { id: c.id, client: b64(c.response.clientDataJSON), device: b64(c.response.authenticatorData), signature: b64(c.response.signature) };
-}
-async function enroll(name) {
-  const [, q] = await api("/api/key", { add: true });
-  if (q.origin !== location.origin) return null;
-  const c = await navigator.credentials.create({ publicKey: { challenge: bytes(q.challenge), rp: { id: q.rp, name: "Décider avant l'heure" }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name, displayName: name },
-    pubKeyCredParams: [{ type: "public-key", alg: -7 }], excludeCredentials: q.ids.map((k) => ({ type: "public-key", id: bytes(k) })), authenticatorSelection: { residentKey: "preferred", userVerification: "required" } } });
-  return { id: c.id, client: b64(c.response.clientDataJSON), device: b64(c.response.getAuthenticatorData()), public: b64(c.response.getPublicKey()) };
-}
-async function decided(id) {
-  await load();
-  body.classList.add("bascule"); show(state.list.find((q) => q.id === id));
-  if (asked === "approve") { play({ out: [200, 2600] }); Ronron.happy(); }
-  setTimeout(() => { body.classList.remove("bascule"); paint(); }, 3400);
-  if (!$("suite").hidden) $("suite").focus({ focusVisible: false });
-}
-/* A known face answers at once; otherwise, or if it is refused, the code of the terminal. */
-async function answer(verdict) {
-  const id = state.id;
-  if (query?.ids.length && query.id === id) {
-    asked = verdict; home();
-    try {
-      const key = await sign(verdict, id), [r] = key ? await api("/api/decide", { id, verdict, key }) : [{ ok: false }];
-      if (r.ok) return decided(id);
-    } catch { /* cancelled: the code */ }
+async function face(name) {
+  const q = query, options = { challenge: bytes(q.challenge) };
+  query = null;
+  if (q.ids.length) {
+    const c = await navigator.credentials.get({ publicKey: { ...options, rpId: q.rp, userVerification: "required", allowCredentials: q.ids.map((k) => ({ type: "public-key", id: bytes(k) })) } });
+    return { key: { id: c.id, client: b64(c.response.clientDataJSON), device: b64(c.response.authenticatorData), signature: b64(c.response.signature) } };
   }
-  ask(verdict);
+  const c = await navigator.credentials.create({ publicKey: { ...options, rp: { id: q.rp, name: "Ronron" }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name, displayName: name },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }], authenticatorSelection: { residentKey: "preferred", userVerification: "required" } } });
+  return { add: { id: c.id, client: b64(c.response.clientDataJSON), device: b64(c.response.getAuthenticatorData()), public: b64(c.response.getPublicKey()) } };
+}
+
+/* What deserves a look before the yes. The more there is, the longer the button must be held. */
+function watch(p, m) {
+  const out = [], week = p.chart.same_time_last_week;
+  if (p.context) out.push(`L'équipe a corrigé la prévision : « ${p.context.quote} »`);
+  if (p.kind === "quantity") {
+    const risk = Math.round(count(m, m.value) / (N / 100)), before = p.spec.aggregate === "max" || week.includes(null) ? 0 : week.reduce((a, b) => a + b, 0), gap = before ? Math.round((p.value / before - 1) * 100) : 0;
+    if (risk >= 40) out.push(`${risk} % de risque d'en manquer.`);
+    if (Math.abs(gap) >= 20) out.push(`${Math.abs(gap)} % de ${gap > 0 ? "plus" : "moins"} que la semaine d'avant.`);
+  }
+  if (!p.tested) out.push("Pas assez d'historique pour tester la prévision."); else if ((p.tested.cost_gain ?? p.tested.gain) < 0) out.push("Sur le passé, recopier la semaine d'avant coûtait moins cher.");
+  return out;
 }
 
 function ask(verdict) {
-  $("feuille").classList.remove("visage");
+  const m = state.model, p = m.p, what = $("chiffre").dataset.text, no = verdict === "reject";
   asked = verdict; home();
-  const what = $("chiffre").dataset.text, p = state.model.p;
-  text("titre", `${verdict === "reject" ? "Refuser" : "Accepter"} ${p.kind === "quantity" ? `${what} ${p.spec.unit}` : `« ${what} »`}`);
-  text("envoyer", verdict === "reject" ? "Refuser" : "Accepter");
-  $("visage").hidden = !secure() || !query || query.ids.length > 0;
-  $("pourquoi").hidden = verdict !== "reject"; text("erreur", state.locked ? LOCKED : "");
-  $("code").value = ""; cells(); $("envoyer").disabled = state.locked;
-  try { $("nom").value ||= sessionStorage.getItem("nom") || ""; } catch { /* private mode */ }
-  $("feuille").showModal(); ($("nom").value ? $("code") : $("nom")).focus();
+  text("titre", `${no ? "Refuser" : "Accepter"} ${p.kind === "quantity" ? `${what} ${p.spec.unit}` : `« ${what} »`}`);
+  const flags = no ? [] : watch(p, m);
+  text("avant-titre", flags.length ? "À regarder avant" : "Rien d'inhabituel."); $("avant-titre").hidden = no;
+  $("avant").replaceChildren(...flags.map((f) => { const li = document.createElement("li"); li.textContent = f; return li; }));
+  state.hold = { needs: [2, 3.5, 5][Math.min(2, flags.length)] };
+  $("pourquoi").hidden = !no; text("erreur", ""); $("code").value = ""; cells();
+  $("nom").value ||= keep("nom") || state.operator || ""; $("nom").parentElement.hidden = !!$("nom").value;
+  const can = { hold: state.mine, face: !!query, app: state.mine || state.app, code: true };
+  $("maniere").replaceChildren(...Object.entries(WAYS).filter(([k]) => can[k]).map(([k, t]) => new Option(t, k)));
+  way = can[keep("maniere")] ? keep("maniere") : state.mine ? "hold" : "code"; $("maniere").value = way;
+  choice(); $("feuille").showModal();
+  if (!$("nom").value) $("nom").focus(); else if (no) $("raison").focus();
 }
-$("oui").addEventListener("click", () => answer("approve"));
-$("non").addEventListener("click", async () => { const id = state.id; ask("reject"); await prepare("reject", id); $("feuille").classList.toggle("visage", !!query?.ids.length); });
+
+/* One way at a time on the sheet. */
+async function choice() {
+  const no = asked === "reject", free = no && state.mine, f = $("feuille"), digits = !free && (way === "app" || way === "code");
+  f.dataset.way = free ? "simple" : way; text("erreur", way === "code" && state.locked ? LOCKED : "");
+  $("cases").hidden = !digits; $("appui").hidden = free || way !== "hold"; $("envoyer").hidden = !free && way === "hold"; $("facon").hidden = free; $("qr").hidden = true;
+  text("envoyer", way === "face" && !free ? "Utiliser Face ID ou Touch ID" : no ? "Refuser" : "Accepter"); $("envoyer").disabled = digits && way === "code" && state.locked;
+  text("reste", Math.ceil(state.hold.needs));
+  text("consigne", free ? "" : { hold: "Garde le doigt sur le bouton : les 999 autres futurs s'éteignent. Si tu lâches, ils reviennent.", face: "L'agent n'a pas ton visage, ni ton doigt.",
+    app: "Entre les 6 chiffres de ton application.", code: "Entre les 6 chiffres affichés dans ton terminal." }[way]);
+  if (way === "app" && !free && !state.app) {
+    const [r, d] = await api("/api/app", {});
+    if (!r.ok) return;
+    const n = d.rows.length, svg = `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" role="img" aria-label="QR code"><path d="${d.rows.map((row, y) => [...row.matchAll(/1+/g)].map((x) => `M${x.index} ${y}h${x[0].length}v1h-${x[0].length}z`).join("")).join("")}"/></svg>`;
+    $("qr").innerHTML = svg; $("qr").href = d.uri; $("qr").hidden = false;
+    text("consigne", "Une seule fois : scanne ce carré avec l'application, ou touche-le sur ton téléphone. Puis entre les 6 chiffres.");
+  }
+  if (digits && $("nom").value) $("code").focus();
+}
+$("maniere").addEventListener("change", (e) => { way = e.target.value; keep("maniere", way); choice(); });
+$("oui").addEventListener("click", () => ask("approve"));
+$("non").addEventListener("click", () => ask("reject"));
 $("annuler").addEventListener("click", () => $("feuille").close());
+$("feuille").addEventListener("close", () => { if (!state.verdict) { state.anim = null; draw(); prepare("approve", state.id); } });
 
 function cells() {
   const v = $("code").value;
@@ -684,51 +705,88 @@ function cells() {
 }
 $("code").addEventListener("input", (e) => {
   e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); cells(); text("erreur", "");
+  if (e.target.value.length === 6 && $("nom").value.trim()) $("cle").requestSubmit();
 });
 
 function wrong(message, field) {
   text("erreur", message);
-  if (field === "code") {
-    $("code").value = ""; cells(); $("cases").classList.remove("non"); void $("cases").offsetWidth; $("cases").classList.add("non");
-  }
+  if (field === "operator") $("nom").parentElement.hidden = false;
+  if (field === "code") { $("code").value = ""; cells(); $("cases").classList.remove("non"); void $("cases").offsetWidth; $("cases").classList.add("non"); }
   $({ operator: "nom", code: "code" }[field] || "annuler").focus();
+}
+
+/* Every way ends here. */
+async function answer(proof) {
+  const id = state.id, operator = $("nom").value.trim();
+  const [r, data] = await api("/api/decide", { id, verdict: asked, operator, how: way, reason: asked === "reject" ? $("raison").value : "", ...proof });
+  if (!r.ok) {
+    if (r.status === 423) state.locked = true;
+    wrong(r.status === 423 ? LOCKED : data.field === "code" ? "Ce n'est pas le bon code." : data.field === "key" ? "Je ne t'ai pas reconnu. Réessaie, ou choisis une autre façon."
+      : r.status === 409 ? "Cette proposition a déjà été décidée." : "La décision n'a pas pu être enregistrée.", data.field);
+    return false;
+  }
+  keep("nom", operator); $("raison").value = "";
+  await load();
+  state.verdict = "fait"; $("feuille").close(); // the futures are already out: they stay out
+  body.classList.add("bascule"); show(state.list.find((q) => q.id === id));
+  if (asked === "approve") { if (way !== "hold") play({ out: [200, 2600] }); Ronron.happy(); }
+  setTimeout(() => { body.classList.remove("bascule"); paint(); }, 3400);
+  if (!$("suite").hidden) $("suite").focus({ focusVisible: false });
+  return true;
 }
 
 $("cle").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if ($("feuille").classList.contains("visage")) { // a refusal, signed too
-    const id = state.id;
-    try {
-      const key = await sign("reject", id), [r] = await api("/api/decide", { id, verdict: "reject", key, reason: $("raison").value });
-      if (r.ok) { $("raison").value = ""; $("feuille").close(); return decided(id); }
-    } catch { /* cancelled: the code */ }
-    $("feuille").classList.remove("visage"); return $("code").focus();
-  }
   if (!$("nom").value.trim()) return wrong("Il faut un nom : c'est toi qui décides.", "operator");
-  if ($("code").value.length < 6) return wrong("Il manque des chiffres.", "code");
-  const send = $("envoyer"), id = state.id, label = send.textContent;
-  send.disabled = true; send.textContent = "J'enregistre"; text("erreur", "");
-  try {
-    let add = null;
-    if (!$("visage").hidden && $("visage-oui").checked) try { add = await enroll($("nom").value.trim()); } catch { /* not this time */ }
-    const [r, data] = await api("/api/decide", { id, verdict: asked, operator: $("nom").value, code: $("code").value, reason: asked === "reject" ? $("raison").value : "", add });
-    if (!r.ok) {
-      state.locked = r.status === 423;
-      return wrong(r.status === 423 ? LOCKED : r.status === 401 ? "Ce n'est pas le code du terminal." : r.status === 409 ? "Cette proposition a déjà été décidée."
-        : "La décision n'a pas pu être enregistrée.", data.field);
-    }
-    try { sessionStorage.setItem("nom", $("nom").value.trim()); } catch { /* private mode */ }
-    $("raison").value = ""; $("feuille").close();
-    await decided(id);
-  } catch { wrong("L'écran ne répond plus. Est-il toujours lancé dans le terminal ?"); }
-  finally { send.disabled = state.locked; send.textContent = label; }
+  const simple = $("feuille").dataset.way === "simple", send = $("envoyer");
+  if (!simple && way === "hold") return;
+  if (!$("cases").hidden && $("code").value.length < 6) return wrong("Il manque des chiffres.", "code");
+  send.disabled = true;
+  try { await answer(simple ? {} : way === "face" ? await face($("nom").value.trim()) : { code: $("code").value }); }
+  catch (err) { wrong(err.name === "NotAllowedError" ? "Annulé. Réessaie, ou choisis une autre façon." : "L'écran ne répond plus. Est-il toujours lancé dans le terminal ?"); }
+  finally { send.disabled = false; if (way === "face") prepare(asked, state.id); }
 });
+
+/* A finger on the button: each square that fills puts futures out; let go, and they come back. */
+const finger = $("appui"), bits = Array.from({ length: 100 }, (_, i) => { const b = document.createElement("i"); b.style.order = (i * 37) % 100; return b; });
+$("carres").append(...bits);
+let press = null;
+function pressing(p) {
+  state.anim = { out: p, cat: 1, knob: 1 - p, held: true }; draw();
+  bits.forEach((b, i) => b.classList.toggle("on", i < p * 100));
+  text("reste", Math.max(0, Math.ceil(state.hold.needs * (1 - p))) || "Oui");
+}
+async function down() {
+  if (press) return;
+  if (!$("nom").value.trim()) return wrong("Il faut un nom : c'est toi qui décides.", "operator");
+  const me = (press = { p: 0 }), t0 = performance.now(), token = api("/api/hold", { id: state.id }); text("erreur", "");
+  const tick = async (now) => {
+    if (press !== me) return;
+    me.p = Math.min(1, (now - t0) / 1000 / state.hold.needs); pressing(me.p);
+    if (me.p < 1) return requestAnimationFrame(tick);
+    me.done = true;
+    try { const [, { hold }] = await token; if (await answer({ hold })) { press = null; return; } } catch { wrong("L'écran ne répond plus. Est-il toujours lancé dans le terminal ?"); }
+    press = null; pressing(0);
+  };
+  requestAnimationFrame(tick);
+}
+function up() {
+  if (!press || press.done) return;
+  const from = press.p, t0 = performance.now(); press = null;
+  const back = (now) => { if (press || !$("feuille").open) return; const p = from * (1 - ease((now - t0) / 420)); pressing(p < 0.004 ? 0 : p); if (p >= 0.004) requestAnimationFrame(back); };
+  requestAnimationFrame(back);
+}
+finger.addEventListener("pointerdown", (e) => { if (e.button) return; finger.setPointerCapture(e.pointerId); down(); });
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) finger.addEventListener(ev, up);
+finger.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) down(); } });
+finger.addEventListener("keyup", up);
+for (const ev of ["contextmenu", "touchstart"]) finger.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
 /* ---------- proposals, live ---------- */
 
 async function load() {
-  const r = await fetch("/api/proposals"); if (!r.ok) return false;
-  const data = await r.json(); state.list = data.proposals; state.locked = data.locked; return true;
+  const r = await fetch("/api/proposals", { headers: mine() }); if (!r.ok) return false;
+  const data = await r.json(); state.list = data.proposals; Object.assign(state, { locked: data.locked, mine: data.mine, operator: data.operator, app: data.app }); return true;
 }
 const pending = () => state.list.find((p) => p.status === "proposed");
 const current = () => state.list.find((p) => p.id === state.id);

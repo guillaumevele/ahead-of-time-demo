@@ -2,10 +2,10 @@
 
     uv run python -m aot screen        # then open the address it prints
 
-The yes does not travel through the agent. Each decision needs a one-time code that appears
-only in the terminal of the person who started the screen; the code changes after every
-decision, and five wrong codes in a row lock the screen until it is restarted. A device added with
-that code can then answer with Face ID or Touch ID (aot/passkey.py).
+The yes does not travel through the agent. The address printed in the terminal carries a key that only the person's
+browser gets. From there the person picks how to say yes: keep a finger on the button (the time is measured here),
+Face ID or Touch ID, an authenticator app, or a one-time code shown in the terminal (aot/passkey.py). Five wrong
+codes in a row lock the codes until the screen is restarted.
 
 Guards, and what they are for:
 - it listens on 127.0.0.1 and checks the Host header: no other machine, no DNS rebinding;
@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Callable, Iterator
 
 from . import approval, intake
-from .passkey import Passkeys
+from .passkey import Authenticator, Holds, Passkeys
 from .store import DEFAULT_DB_PATH, ROOT, Store
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -113,6 +113,7 @@ def keys_for_agent() -> dict:
 def agent(args: list[str], text: str = "") -> Iterator[dict]:
     """One run of the agent in its own process: it can answer or propose, never approve. Yields what it prints, line by line."""
     env = keys_for_agent() | {"HF_HUB_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
+    env.pop("AOT_DEVICE", None)  # the key of the person's browser
     p = subprocess.Popen([sys.executable, "-m", "aot", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, cwd=ROOT, text=True, env=env)
     stop = threading.Timer(AGENT_TIME, p.kill)
@@ -154,7 +155,7 @@ def decide(db: Path | str, body: dict, receipts: Path | None = None) -> dict:
     typed = approval.confirmation_phrase(action_id) if verdict == "approve" else "reject"
     with _DB, Store.brief(db) as store:
         event = approval.decide(store, action_id, str(body.get("operator", ""))[:60], typed, receipts,
-                                reason=str(body.get("reason", "")), channel="passkey" if body.get("key") else "screen")
+                                reason=str(body.get("reason", "")), channel=str(body.get("how", "code"))[:20])
         result = approval.execute(store, action_id, receipts) if event == "approved" else ""
         trace = (store.proposal(action_id) or {}).get("trace_id")
     if receipts is None:  # not in the tests
@@ -194,7 +195,8 @@ class _Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/proposals":
             try:
-                return self._json(200, {"proposals": proposals(self.server.db), "locked": self.server.code.locked})
+                return self._json(200, {"proposals": proposals(self.server.db), "locked": self.server.code.locked, "mine": self._mine(),
+                                        "operator": os.environ.get("AOT_OPERATOR", ""), "app": bool(self.server.app.secret())})
             except Exception as exc:
                 return self._json(503, {"error": str(exc).splitlines()[0][:200]})
         target = (WEB / (path.lstrip("/") or "index.html")).resolve()
@@ -215,7 +217,7 @@ class _Handler(BaseHTTPRequestHandler):
         if origin not in self.server.hosts or self.headers.get("Content-Type") != "application/json":
             return self._json(403, {"error": "a decision must come from the page itself"})
         length = int(self.headers.get("Content-Length") or 0)
-        if self.path not in ("/api/decide", "/api/ask", "/api/memo", "/api/key") or not 0 < length <= MAX_BODY:
+        if self.path not in ("/api/decide", "/api/ask", "/api/memo", "/api/key", "/api/hold", "/api/app") or not 0 < length <= MAX_BODY:
             return self._json(404, {"error": "not found"})
         try:
             body = json.loads(self.rfile.read(length))
@@ -233,25 +235,43 @@ class _Handler(BaseHTTPRequestHandler):
             if (action_id and not action_id.isalnum()) or not 0 < len(text) <= MAX_TEXT:
                 return self._json(400, {"error": "a sentence is required"})
             return self._agent(["ask", *([action_id] if action_id else [])], text)
-        if body.get("key"):  # Face ID or Touch ID: the name is the one of that device
-            body["operator"] = keys.check(body["key"], purpose)
-            if not body["operator"]:
-                return self._json(401, {"error": "not recognised", "field": "key"})
-        else:
-            if not str(body.get("operator", "")).strip():
-                return self._json(400, {"error": "a name is required", "field": "operator"})
-            if not self.server.code.use(body.get("code", "")):
-                locked = self.server.code.locked
-                return self._json(423 if locked else 401, {"error": "locked" if locked else "wrong code", "field": "code"})
-            if body.get("add"):
-                try:
-                    keys.add(body["add"], str(body["operator"]).strip()[:60])
-                except (ValueError, KeyError, TypeError, OSError):
-                    pass  # the decision is valid without it
+        if self.path in ("/api/hold", "/api/app"):
+            if not self._mine():
+                return self._json(403, {"error": "open the page from the address of the terminal"})
+            return self._json(200, {"hold": self.server.holds.start(str(body.get("id")))} if self.path == "/api/hold" else self.server.app.start())
+        status, error = self._person(body, keys, purpose)
+        if error:
+            return self._json(status, error)
         try:
             self._json(200, decide(self.server.db, body, self.server.receipts))
         except approval.ApprovalError as err:
             self._json(409, {"error": str(err).splitlines()[0][:300]})
+    def _mine(self) -> bool:
+        return hmac.compare_digest(self.headers.get("X-Device", "").encode(), self.server.device.encode())
+
+    def _person(self, body: dict, keys: Passkeys, purpose: str) -> tuple[int, dict | None]:
+        """Is it a person who answers, and who?"""
+        how, code = body.get("how"), self.server.code
+        if how == "face" and body.get("key"):
+            body["operator"] = keys.check(body["key"], purpose)  # the name is the one of that device
+            return (200, None) if body["operator"] else (401, {"error": "not recognised", "field": "key"})
+        if not str(body.get("operator", "")).strip():
+            return 400, {"error": "a name is required", "field": "operator"}
+        if how == "face" and self._mine():  # a new device: its first signature is the answer
+            try:
+                keys.add(body["add"], str(body["operator"]).strip()[:60])
+                return 200, None
+            except (ValueError, KeyError, TypeError, IndexError, OSError):
+                return 401, {"error": "not recognised", "field": "key"}
+        if how == "hold" and self._mine() and self.server.holds.done(body.get("hold"), str(body.get("id"))):
+            return 200, None
+        if body.get("verdict") == "reject" and self._mine():  # a refusal starts nothing
+            return 200, None
+        if how == "app":
+            return (200, None) if self.server.app.check(body.get("code", "")) else (401, {"error": "wrong code", "field": "code"})
+        if how in (None, "code") and code.use(body.get("code", "")):
+            return 200, None
+        return (423 if code.locked else 401), {"error": "locked" if code.locked else "wrong code", "field": "code"}
 
     def _data(self) -> None:
         """A file dropped on the page: kept in data/kit/, then the agent reads it and proposes."""
@@ -293,7 +313,8 @@ class Screen(ThreadingHTTPServer):
         self.url = f"http://127.0.0.1:{port}/"
         self.db, self.receipts, self.code = db, receipts, OneTimeCode(announce)
         self.talking, self.agent = threading.Lock(), agent
-        self.keys = Passkeys(os.environ.get("AOT_ORIGIN", ""))
+        self.keys, self.holds, self.app = Passkeys(os.environ.get("AOT_ORIGIN", "")), Holds(), Authenticator()
+        self.device = os.environ.get("AOT_DEVICE") or secrets.token_urlsafe(18)
 
     def handle_error(self, request, client_address) -> None:
         if not isinstance(sys.exc_info()[1], ConnectionError):  # a closed tab must not cover the code in the terminal
@@ -305,7 +326,7 @@ def main(port: int) -> int:
         print("refused: the decision screen needs an interactive terminal", file=sys.stderr)
         return 2
     screen = Screen(port, lambda code: print(f"  Code pour la prochaine décision : {code[:3]} {code[3:]}", flush=True))
-    print(f"\n  Écran de décision : {screen.url}\n  Ctrl+C pour l'arrêter.\n", flush=True)
+    print(f"\n  Écran de décision : {screen.url}#cle={screen.device}\n  Ctrl+C pour l'arrêter.\n", flush=True)
     try:
         screen.serve_forever()
     except KeyboardInterrupt:

@@ -7,7 +7,7 @@ import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from aot.passkey import Passkeys, b64
+from aot.passkey import Authenticator, Passkeys, b64
 
 SITE = "https://tool.example"
 
@@ -60,3 +60,12 @@ def test_another_key_is_refused(known):
     assert keys.check(Device().sign(keys.ask("approve a1")["challenge"]), "approve a1") is None
     with pytest.raises(ValueError):
         keys.add(Device().new("made-up"), "Mallory")
+
+
+def test_an_authenticator_code_counts_once(tmp_path):
+    app = Authenticator(tmp_path / "app.json")
+    secret = app.start()["uri"].split("secret=")[1].split("&")[0]
+    assert not app.check("000000" if app.at(secret, 10) != "000000" else "111111", 300)
+    assert app.check(app.at(secret, 10), 300) and not app.check(app.at(secret, 10), 300)
+    assert Authenticator(tmp_path / "app.json").check(app.at(secret, 11), 330)  # kept for the next start
+    assert Authenticator.at("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1) == "287082"  # RFC 6238, first vector

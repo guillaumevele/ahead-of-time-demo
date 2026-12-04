@@ -94,3 +94,25 @@ def test_a_no_keeps_its_reason_and_runs_nothing(running):
     assert call(server, "/api/decide", body) == (200, {"status": "rejected", "result": ""})
     p = call(server, "/api/proposals")[1]["proposals"][0]
     assert p["status"] == "rejected" and p["decided"]["reason"] == "jour férié" and "result" not in p
+
+
+def test_a_held_finger_counts_only_on_a_known_screen(running, monkeypatch):
+    server, _, action_id = running
+    mine = {"X-Device": server.device}
+    body = {"id": action_id, "verdict": "approve", "operator": "alice", "how": "hold"}
+    assert call(server, "/api/hold", {"id": action_id})[0] == 403  # the agent has no finger
+    hold = call(server, "/api/hold", {"id": action_id}, **mine)[1]["hold"]
+    assert call(server, "/api/decide", body | {"hold": hold}, **mine)[0] == 401  # let go too early
+    monkeypatch.setattr(server.holds, "LEAST", 0)
+    hold = call(server, "/api/hold", {"id": "another"}, **mine)[1]["hold"]
+    assert call(server, "/api/decide", body | {"hold": hold}, **mine)[0] == 401  # held for something else
+    hold = call(server, "/api/hold", {"id": action_id}, **mine)[1]["hold"]
+    assert call(server, "/api/decide", body | {"hold": hold})[0] == 401  # another screen
+    assert call(server, "/api/proposals")[1]["proposals"][0]["status"] == "proposed"
+
+
+def test_a_refusal_needs_no_proof_on_a_known_screen(running):
+    server, _, action_id = running
+    body = {"id": action_id, "verdict": "reject", "operator": "alice", "how": "hold", "reason": "non"}
+    assert call(server, "/api/decide", body)[0] == 401
+    assert call(server, "/api/decide", body, **{"X-Device": server.device})[0] == 200

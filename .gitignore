@@ -2,6 +2,7 @@
 .chdb/
 .demo/
 .passkeys.json
+.authenticator.json
 .env
 __pycache__/
 .pytest_cache/
