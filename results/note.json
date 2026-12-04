@@ -5,7 +5,8 @@
   "comparable":3,
   "without":10522,
   "with":8081,
-  "counted":7867
+  "counted":7867,
+  "rain_hours":3.0
  },
  {
   "day":"2026-05-08",
@@ -13,7 +14,8 @@
   "comparable":4,
   "without":9400,
   "with":7125,
-  "counted":8667
+  "counted":8667,
+  "rain_hours":0.0
  },
  {
   "day":"2026-05-14",
@@ -21,7 +23,8 @@
   "comparable":5,
   "without":9525,
   "with":7315,
-  "counted":4923
+  "counted":4923,
+  "rain_hours":13.0
  },
  {
   "day":"2026-05-25",
@@ -29,7 +32,8 @@
   "comparable":6,
   "without":12045,
   "with":9130,
-  "counted":9907
+  "counted":9907,
+  "rain_hours":0.0
  },
  {
   "day":"2026-07-14",
@@ -37,7 +41,8 @@
   "comparable":7,
   "without":10738,
   "with":8247,
-  "counted":9735
+  "counted":9735,
+  "rain_hours":3.0
  },
  {
   "day":"2026-11-11",
@@ -45,6 +50,7 @@
   "comparable":8,
   "without":9235,
   "with":7189,
-  "counted":8531
+  "counted":8531,
+  "rain_hours":1.0
  }
 ]

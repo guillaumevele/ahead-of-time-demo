@@ -22,7 +22,7 @@ const DAY = 86400;
 
 function dates(p) {
   const step = p.chart.step_seconds, zone = step >= DAY ? "UTC" : "Europe/Paris"; // daily labels are local dates
-  const f = (o) => new Intl.DateTimeFormat("fr-FR", { timeZone: zone, ...o });
+  const f = (o) => { const i = new Intl.DateTimeFormat("fr-FR", { timeZone: zone, ...o }); return { format: (t) => i.format(t).replace(/\b1 (?=[a-zéû])/, "1er ") }; };
   const times = p.chart.future.time.map((t) => new Date(t));
   const end = new Date(times.at(-1).getTime() + (step >= DAY ? 0 : step * 1000 - 1000));
   const day = f({ weekday: "long", day: "numeric", month: "long" });
@@ -164,7 +164,7 @@ function grains(m) {
     return;
   }
   const room = G.W - G.x1 - 10 - parseFloat(getComputedStyle(document.querySelector("main")).paddingRight), ys = m.end.map(G.y);
-  for (let g = 8; g >= 2; g -= 0.25) {
+  for (let g = 8; g >= 2; g -= 1) { // whole squares
     const rows = new Map(); let widest = 0;
     const land = ys.map((y) => { const r = Math.round((y - G.line) / g - 0.5), k = rows.get(r) || 0; rows.set(r, k + 1); widest = Math.max(widest, k + 1); return [k, r]; });
     if (widest * g > room && g > 2) continue;
@@ -183,77 +183,80 @@ const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - (1 - t) ** 4);
 const SHADES = 32;
 const ramp = (from, to) => Array.from({ length: SHADES }, (_, k) =>
   `rgb(${from.map((c, j) => Math.round(c + ((to[j] - c) * k) / (SHADES - 1))).join(" ")})`);
-const HOLDS = ramp([0, 74, 214], [90, 200, 250]), FAILS = ramp([255, 45, 48], [255, 179, 64]);
+const HOLDS = ramp([255, 255, 255], [122, 142, 255]), FAILS = ramp([255, 154, 46], [255, 201, 120]);
+const CELL = 5; // one square of the futures, in pixels
+const low = document.createElement("canvas"), soft = low.getContext("2d");
 
 let queued = false;
 const paint = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
 
 function draw() {
+  if (!canvas.clientWidth) return; // the memory is open
   if (!G) layout();
   tag();
-  const { W, Hc, line } = G, m = state.model, ink = css("--ink");
+  const { W, Hc, line } = G, m = state.model, ink = "#0c1440";
   ctx.clearRect(0, 0, W, Hc);
   const a = state.anim || { grow: 1, fall: 1, out: 0 };
   ctx.lineCap = "butt";
-  const horizon = () => { ctx.strokeStyle = ink; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(0, line); ctx.lineTo(W, line); ctx.stroke(); };
+  const horizon = () => { ctx.fillStyle = ink; ctx.fillRect(0, line - 2.5, W, 5); };
   if (!m) { horizon(); return; }
 
   const slot = m.mode === "slot", limit = slot ? state.limit : state.at, done = state.verdict, one = done === "fait" ? chosen(m.p.id) : -1;
   const reach = slot ? N / 2 : Math.max(...[m.end[0], m.end[N - 1]].map((e) => Math.abs(e - limit))) || 1;
   const shade = (i) => {
-    if (done === "refus") return "#86868b";
+    if (done === "refus") return "#8f9bff";
     const far = slot ? Math.abs(i - N / 2) : Math.abs(m.end[i] - limit);
     return (beyond(m, i, limit) && !slot ? FAILS : HOLDS)[Math.min(SHADES - 1, Math.floor((far / reach) * SHADES))];
   };
 
-  ctx.save();
-  if (a.grow < 1) { ctx.beginPath(); ctx.rect(0, 0, G.x1 * ease(a.grow), Hc); ctx.clip(); }
-  if (slot) {
-    ctx.fillStyle = css("--creneau"); ctx.beginPath();
-    ctx.roundRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line, [0, 0, 18, 18]); ctx.fill();
-  }
-  ctx.lineWidth = narrow.matches ? 0.6 : 0.95;
+  if (slot) { ctx.fillStyle = "rgb(255 154 46 / .34)"; ctx.fillRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line); }
+  low.width = Math.ceil(W / CELL); low.height = Math.ceil(Hc / CELL);
+  soft.setTransform(1 / CELL, 0, 0, 1 / CELL, 0, 0);
+  if (a.grow < 1) { soft.beginPath(); soft.rect(0, 0, G.x1 * ease(a.grow), Hc); soft.clip(); }
+  soft.lineWidth = CELL * 0.55;
   for (let i = 0; i < N; i++) {
     if (i === one) continue;
     const off = a.out ? gone(i, one, a.out) : 0;
     if (off >= 1) continue;
-    ctx.strokeStyle = shade(i); ctx.globalAlpha = (done === "refus" ? 0.12 : slot ? 0.4 : 0.5) * (1 - off);
-    ctx.stroke(G.paths[i]);
+    soft.strokeStyle = shade(i); soft.globalAlpha = (done === "refus" ? 0.1 : slot ? 0.3 : 1) * (1 - off);
+    soft.stroke(G.paths[i]);
   }
-  ctx.restore();
+  if (one >= 0) { // the only future left, lit
+    soft.globalAlpha = 1; soft.strokeStyle = beyond(m, one, m.value) && !slot ? "#ff9a2e" : "#fff"; soft.lineWidth = CELL * 2 * a.out; soft.stroke(G.paths[one]);
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(low, 0, 0, low.width * CELL, low.height * CELL);
 
-  const r = G.g * 0.39;
+  const side = Math.max(1, Math.floor(G.g) - 1);
   for (let i = 0; i < N; i++) {
     const off = a.out ? gone(i, one, a.out) : 0;
     if (i === one || off >= 1) continue;
     const t = ease(a.fall * 1.7 - (((i * 377) % N) / N) * 0.7);
     if (t <= 0) continue;
     const [x0, y0] = G.from[i], [x1, y1] = G.land[i];
-    ctx.fillStyle = slot && beyond(m, i, limit) && !done ? "#b0b0b6" : shade(i); ctx.globalAlpha = (done === "refus" ? 0.3 : 1) * (1 - off);
-    ctx.beginPath(); ctx.arc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t * (slot ? t : 1), r, 0, 7); ctx.fill();
+    ctx.fillStyle = slot && beyond(m, i, limit) && !done ? "#8f9bff" : shade(i); ctx.globalAlpha = (done === "refus" ? 0.3 : 1) * (1 - off);
+    ctx.fillRect(Math.round(x0 + (x1 - x0) * t - side / 2), Math.round(y0 + (y1 - y0) * t * (slot ? t : 1) - side / 2), side, side);
   }
   ctx.globalAlpha = 1;
   horizon();
 
   if (one >= 0) { // the only future left, lit
-    const color = beyond(m, one, m.value) && !slot ? "#ff9f0a" : "#64d2ff", [x, y] = G.from[one];
-    ctx.save(); ctx.lineJoin = ctx.lineCap = "round"; ctx.strokeStyle = ctx.fillStyle = color;
-    ctx.shadowColor = color; ctx.shadowBlur = 34 * a.out; ctx.lineWidth = 1 + 4 * a.out; ctx.stroke(G.paths[one]);
-    ctx.beginPath(); ctx.arc(x, y, 12 * a.out, 0, 7); ctx.fill(); ctx.restore();
+    const [x, y] = G.from[one], k = 22 * a.out;
+    ctx.fillStyle = beyond(m, one, m.value) && !slot ? "#ff9a2e" : "#fff"; ctx.fillRect(x - k / 2, y - k / 2, k, k);
   }
   if (done) return;
 
   if (!slot && Math.abs(state.at - m.value) > m.step / 2) {
-    const y = G.y(state.at); ctx.strokeStyle = "#0071e3"; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+    const y = G.y(state.at); ctx.strokeStyle = "#ff9a2e"; ctx.lineWidth = 5;
     if (m.mode === "pace") ctx.stroke(smooth(G.lever(state.at)));
     ctx.beginPath(); ctx.moveTo(m.mode === "pace" ? G.x1 : 0, y); ctx.lineTo(W, y); ctx.stroke();
   }
   const [x, y] = grip(m), k = Math.max(1, Hc / 900), size = (state.held ? 25 : 22) * k; // the knob of a slider: white, lifted by its shadow
   if (a.grow < 1) return;
-  ctx.save(); ctx.shadowColor = "rgb(0 0 0 / .28)"; ctx.shadowBlur = state.held ? 22 : 12; ctx.shadowOffsetY = 4;
-  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.fill(); ctx.restore();
-  if (document.activeElement === $("limite")) { ctx.strokeStyle = "rgb(0 113 227 / .55)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, size + 4, 0, 7); ctx.stroke(); }
-  ctx.strokeStyle = "#6e6e73"; ctx.lineWidth = 2.6; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath();
+  const block = (r, color) => { ctx.fillStyle = color; ctx.fillRect(x - r, y - r + 5, 2 * r, 2 * r - 10); ctx.fillRect(x - r + 5, y - r, 2 * r - 10, 2 * r); };
+  if (document.activeElement === $("limite")) block(size + 6, "#fff");
+  block(size, "#ff9a2e");
+  ctx.strokeStyle = "#0c1440"; ctx.lineWidth = 4; ctx.beginPath();
   for (const s of [-1, 1]) for (const [n, [u, v]] of [[-5 * k, 5 * k], [0, 10 * k], [5 * k, 5 * k]].entries())
     ctx[n ? "lineTo" : "moveTo"](...(slot ? [x + s * v, y + u] : [x + u, y + s * v]));
   ctx.stroke();
@@ -269,7 +272,7 @@ function tag() {
   if (m && el.className) { // what happens in the future that is left
     const i = chosen(m.p.id), slot = m.mode === "slot", y = G.from[i][1] + (slot ? 56 : 0), x = G.x1;
     el.hidden = false; el.textContent = num(m.mode === "slot" ? m.mean(m.futures[i], m.value) : m.end[i]);
-    el.style.color = beyond(m, i, m.value) && m.mode !== "slot" ? "#ff9f0a" : "#64d2ff";
+    el.style.color = beyond(m, i, m.value) && m.mode !== "slot" ? "#ff9a2e" : "#fff";
     const room = G.W - el.offsetWidth - 20;
     if (slot) { el.style.left = `${Math.max(10, G.from[i][0] - el.offsetWidth / 2)}px`; el.style.top = `${y}px`; return; }
     el.style.left = `${Math.min(x + 32, room)}px`; el.style.top = `${x + 32 > room ? y + 48 : y}px`;
@@ -306,7 +309,7 @@ function play(steps) {
 
 const text = (id, s) => { $(id).textContent = s; };
 const precise = (a, b) => { const el = $("precision"); el.children[1].textContent = a; el.children[2].textContent = b; };
-const counter = (id, n, s) => { const el = $(id); el.firstElementChild.textContent = n === "" ? "" : num(n); el.lastElementChild.textContent = s; };
+const counter = (id, n, s) => { const el = $(id); squares(el.firstElementChild, n === "" ? "" : num(n)); el.lastElementChild.textContent = s; };
 
 function words() {
   const m = state.model, p = m.p, d = m.d, limit = state.limit, out = count(m, limit), here = limit === m.value;
@@ -323,7 +326,7 @@ function words() {
       text("phrase2", p.start_utc === p.reference.start_utc ? "La règle simple choisit le même créneau." : "La règle simple choisit un autre créneau.");
     } else {
       text("phrase1", `Et à partir de ${from} ? ${num(Math.abs(gap))} ${u} de ${gap >= 0 ? "plus" : "moins"} en moyenne.`);
-      text("phrase2", `Accepter porte toujours sur la proposition de l'agent : ${$("chiffre").textContent}.`);
+      text("phrase2", `Accepter porte toujours sur la proposition de l'agent : ${$("chiffre").dataset.text}.`);
     }
     return [`Début du créneau`, `à partir de ${from}`];
   }
@@ -363,10 +366,11 @@ function known(p) {
 
 /* The decision is as large as its place allows. */
 function fit() {
-  const el = $("chiffre"), box = $("decision"), room = parseFloat(css("--place")) / 100 * $("scene").clientWidth;
+  const el = $("chiffre"), scene = $("scene"), cols = +el.dataset.cols;
+  const room = (parseFloat(css("--place")) / 100) * scene.clientWidth, tall = (parseFloat(css("--haut")) / 100) * scene.clientHeight;
+  if (cols) { el.style.fontSize = `${Math.max(2, Math.floor(Math.min(room / cols, tall / ROWS))) * ROWS}px`; return; } // whole squares
   el.style.fontSize = "100px";
-  const w = el.getBoundingClientRect().width, size = Math.min((room / w) * 100, parseFloat(getComputedStyle(box).getPropertyValue("--haut")) / 100 * $("scene").clientHeight);
-  el.style.fontSize = `${Math.floor(size)}px`;
+  el.style.fontSize = `${Math.floor(Math.min((room / el.getBoundingClientRect().width) * 100, tall * 0.8))}px`;
 }
 
 function ticks(m) {
@@ -389,7 +393,7 @@ function show(p, enter = false) {
   menu(); ideas();
   if (!p) {
     state.model = null; body.dataset.state = "attente";
-    text("question", "Pas de nouvelle proposition pour l'instant"); text("chiffre", "Rien à décider"); precise("", "");
+    text("question", "Pas de nouvelle proposition pour l'instant"); squares($("chiffre"), "Rien à décider"); precise("", "");
     counter("haut", "", ""); counter("bas", "", ""); $("temps").replaceChildren();
     text("phrase1", "La prochaine proposition apparaîtra ici toute seule."); text("phrase2", ""); text("phrase3", "");
     $("ancien").hidden = true; $("limite").disabled = true; fit(); G = null; layout(); draw(); return;
@@ -401,11 +405,11 @@ function show(p, enter = false) {
   text("question", question(p, d));
   if (m.mode === "slot") {
     const s = d.times[m.value], e = new Date(s.getTime() + m.len * p.chart.step_seconds * 1000);
-    text("chiffre", `${d.hour(s)} à ${d.hour(e)}`); precise(clean(p.action_text || ""), d.day(s));
+    squares($("chiffre"), `${d.hour(s)} à ${d.hour(e)}`); precise(clean(p.action_text || ""), d.day(s));
   } else if (p.kind === "threshold") {
-    text("chiffre", p.act ? "Agir" : "Ne pas agir"); precise(clean(p.action_text || ""), d.span);
+    squares($("chiffre"), p.act ? "Agir" : "Ne pas agir"); precise(clean(p.action_text || ""), d.span);
   } else {
-    text("chiffre", num(p.value)); precise(m.unit, d.span);
+    squares($("chiffre"), num(p.value)); precise(m.unit, d.span);
   }
   body.classList.toggle("su", !!p.context);
   const before = p.context?.before?.value;
@@ -516,7 +520,7 @@ let asked = null;
 
 function ask(verdict) {
   asked = verdict; home();
-  const what = $("chiffre").textContent, p = state.model.p;
+  const what = $("chiffre").dataset.text, p = state.model.p;
   text("titre", `${verdict === "reject" ? "Refuser" : "Accepter"} ${p.kind === "quantity" ? `${what} ${p.spec.unit}` : `« ${what} »`}`);
   text("envoyer", verdict === "reject" ? "Refuser" : "Accepter");
   $("pourquoi").hidden = verdict !== "reject"; text("erreur", state.locked ? LOCKED : "");

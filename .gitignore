@@ -8,3 +8,4 @@ node_modules/
 receipts/
 sources.toml
 data/kit/
+.memo.json

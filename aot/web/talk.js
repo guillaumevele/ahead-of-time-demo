@@ -6,11 +6,11 @@
 
 const CAT = [
   "...oo........oo.........", "...oro......oro.........", "...orrooddoorro.........", "..ooooooddoooooo........", "..oooooooooooooo........",
-  "..ookkooooookkoo........", "..ookkooooookkoo........", "..oollllrrllllo.........", "..ooolllkklllooo........", "...oooollllooooo........",
+  "..ookkooooookkoo........", "..ookkooooookkoo........", "..oollllrrlllloo........", "..ooolllkklllooo........", "...oooollllooooo........",
   "..bbbbbbbbbbbbbb......oo", ".oobbbbbbbbbbbboo.....oo", ".oooooobbbboooooo.....do", "ooddoooobboooooddo....oo", "oooooollllllooooooo...do",
   "ooddolllllllloodddo..ooo", "oooollllllllllooooooooo.", "ooddllllllllllooddoooo..", "oooollllllllllooooooo...", ".ooolllooooolllooooo....", "..lllloo..oollll........",
 ];
-const FUR = { o: "#ff9a2e", d: "#f2661a", l: "#ffd9a0", k: "#1d1d1f", b: "#0071e3", r: "#ff6b6b" };
+const FUR = { o: "#ff9a2e", d: "#f2661a", l: "#ffd9a0", k: "#1d1d1f", b: "#ffffff", r: "#ff6b6b" };
 
 /* look: "open", "shut", "left" or "right"; tail: one square higher every other step. */
 function drawCat(look = "open", tail = 0) {
@@ -102,7 +102,7 @@ function ideas() {
     if (!p.context) out.push("Demain c'est férié.");
     out.push(`Pourquoi ${num(p.value)} ?`);
   }
-  out.push("Combien de vélos dans les 7 prochains jours ?");
+  if (out.length < 2) out.push("Combien de vélos dans les 7 prochains jours ?");
   box.replaceChildren(...out.map((t) => {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = t; b.onclick = () => say(t);
@@ -150,7 +150,7 @@ function sheet(s) {
   const at = s.quote ? s.text.replace(/’/g, "'").indexOf(s.quote) : -1;
   if (at >= 0) body.append(s.text.slice(0, at), make("mark", "", s.text.slice(at, at + s.quote.length)), s.text.slice(at + s.quote.length)); else body.textContent = s.text;
   return make("li", `fiche ${s.kind}`, make("h3", "", s.title), body,
-    s.days ? make("ul", "", ...s.days.map((d) => make("li", "", `${d.label} : ${d.share} % de la prévision`))) : null);
+    s.days ? make("ul", "", ...s.days.map((d) => make("li", "", `${d.label} : ${d.share} %`))) : null);
 }
 
 async function remember() {
@@ -161,7 +161,7 @@ async function remember() {
   try {
     for await (const x of lines("/api/memo", {})) {
       if (x.stories) {
-        $("histoires").replaceChildren(...x.stories.map((s) => make("article", "", make("h2", "", s.value == null ? s.decision : `${num(s.value)} ${s.unit}, ${s.day}`), make("ol", "", ...s.sheets.map(sheet)))));
+        $("histoires").replaceChildren(...x.stories.filter((s) => s.sheets.length > 2).slice(0, 4).map((s) => make("article", "", make("h2", "", s.value == null ? s.decision : `${num(s.value)} ${s.unit}, ${s.day}`), make("ol", "", ...s.sheets.map(sheet)))));
         const top = Math.max(1, ...x.replayed.flatMap((r) => [r.forecast, r.counted]));
         $("rejoues").replaceChildren(...x.replayed.map((r) => {
           const row = make("li", r.helped ? "aide" : "trompe", make("strong", "", r.label), make("i", "barre"), make("span", "", `prévu ${num(r.corrected)}, compté ${num(r.counted)}`));

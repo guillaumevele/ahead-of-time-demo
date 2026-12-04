@@ -153,8 +153,23 @@ def replay() -> pd.DataFrame:
 REPLAYED = ROOT / "results" / "note.json"  # what the page remembers of it
 
 
+def rain(days: list[str]) -> dict[str, float]:
+    """Hours of rain in Paris on past days (Open-Meteo archive, CC BY 4.0). Empty without a network."""
+    import urllib.request
+
+    url = ("https://archive-api.open-meteo.com/v1/archive?latitude=48.865&longitude=2.352&daily=precipitation_hours"
+           f"&timezone=Europe%2FParis&start_date={min(days)}&end_date={max(days)}")
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            d = json.load(r)["daily"]
+        return dict(zip(d["time"], d["precipitation_hours"]))
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
 if __name__ == "__main__":
     t = replay()
+    t["rain_hours"] = t.day.map(rain(list(t.day)))
     REPLAYED.write_text(t.to_json(orient="records", date_format="iso", force_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(t.to_string(index=False))
     a, b = (t.without - t.counted).abs(), (t["with"] - t.counted).abs()
