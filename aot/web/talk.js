@@ -37,7 +37,7 @@ function menu() {
     b.type = "button"; strong.textContent = what; day.textContent = when; where.textContent = (STATUS[p.status] || "Accepté") + (p.context ? ", corrigé par l'équipe" : "");
     b.append(strong, day, where);
     if (p.id === state.id) b.setAttribute("aria-current", "true");
-    b.onclick = () => { tab("decider"); show(state.list.find((q) => q.id === p.id), true); };
+    b.onclick = () => { if (document.body.dataset.vue === "memo") tab("decider"); show(state.list.find((q) => q.id === p.id), true); };
     li.replaceChildren(b);
     return li;
   }));
@@ -46,7 +46,8 @@ function menu() {
 function tab(name) {
   document.body.dataset.vue = name;
   for (const b of document.querySelectorAll("#onglets button")) b.setAttribute("aria-selected", String(b.dataset.vue === name));
-  $("scene").hidden = name !== "decider"; $("memo").hidden = name !== "memo";
+  $("scene").hidden = name !== "decider"; $("memo").hidden = name !== "memo"; $("raisons").hidden = name !== "pourquoi";
+  if (name === "pourquoi") why();
   ideas();
   if (name === "memo") remember();
 }
@@ -77,16 +78,17 @@ const grow = () => { const t = $("phrase"); t.rows = Math.min(5, t.value.split("
 /* What can be said now, from what is on the page. */
 function ideas() {
   const p = current(), box = $("idees"), out = document.body.dataset.vue === "memo" ? ["Que faut-il retenir ?"] : [];
+  if (Ronron.busy) return box.replaceChildren();
   if (!out.length && p?.kind === "quantity" && p.status === "proposed") {
     if (!p.context && p.spec.series_sql.includes("paris_bike")) out.push("Demain c'est férié.");
     else if (p.spec.cost_under === p.spec.cost_over) out.push("En manquer coûte 5 fois plus.");
     if (p.spec.parts) out.push(`Et pour ${p.spec.parts[0]} ?`);
-    if (out.length < 2) out.push(`Pourquoi ${num(p.value)} ?`);
+    if (out.length < 2 && document.body.dataset.vue === "decider") out.push(`Pourquoi ${num(p.value)} ?`);
   }
   if (out.length < 2 && p?.kind === "quantity" && p.chart.step_seconds < DAY) out.push(`Combien ${/^[aeiouyhéèêâîô]/i.test(p.spec.unit) ? "d'" : "de "}${p.spec.unit} dans les 7 prochains jours ?`);
   box.replaceChildren(...out.map((t) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = t; b.onclick = () => say(b.textContent);
+    b.type = "button"; b.textContent = t; b.onclick = () => (/^(Pourquoi|Why) /.test(t) ? tab("pourquoi") : say(b.textContent)); // its steps are already here
     return b;
   }));
 }
@@ -101,16 +103,18 @@ async function say(words, file = null) {
     let end = null;
     for await (const x of file ? lines(`/api/data?name=${encodeURIComponent(file.name)}`, file) : lines("/api/ask", { id: state.id || "", text: words })) {
       if (x.step) { parole(STEPS[x.step] || STEPS.think, words); Ronron.step(x.step === "data" ? "read" : x.step); }
+      if (x.doing || x.done) follow(x.doing || x.done);
       if (x.end) end = x.end;
     }
     if (!end) throw new Error("");
+    const seen = live; live = null;
     if (end.do === "proposed") {
       await load(); state.list.forEach((p) => state.seen.add(p.id));
       const p = state.list.find((q) => q.id === end.id), before = p.context?.before?.value;
       tab("decider"); show(p, true);
       parole(end.data ? `J'ai compris : ${end.data}. Pour l'instant, trop ou pas assez coûte pareil. Qu'est-ce qui est pire ?` : before === undefined ? "Voici ma proposition. C'est toi qui décides." : `Je passe de ${num(before)} à ${num(p.value)}. C'est toi qui décides.`, words);
-    } else parole(end.text, words);
-  } catch (e) { parole(e.message || "Je n'ai pas pu répondre. Rien n'a changé.", words); }
+    } else { parole(end.text, words); if (seen && document.body.dataset.vue === "pourquoi") tab("decider"); }
+  } catch (e) { live = null; parole(e.message || "Je n'ai pas pu répondre. Rien n'a changé.", words); }
   finally { send.disabled = false; busy(false); ideas(); }
 }
 $("parler").addEventListener("submit", (e) => { e.preventDefault(); say($("phrase").value); });

@@ -263,7 +263,7 @@ function draw() {
   spots = () => (one < 0 ? places(g, shade, grain) : Array(2 * N).fill([g.from[one][0] - 11, g.from[one][1] - 11, 22, css("--suffit")]));
 
   if (one >= 0) { // the only future left, lit
-    const [x, y] = G.from[one], k = 22 * a.out;
+    const [x, y] = G.from[one], k = 2 * G.c * a.out;
     ctx.fillStyle = beyond(m, one, m.value) && !slot ? fails : holds; ctx.fillRect(x - k / 2, y - k / 2, k, k);
   }
   if (done) return;
@@ -448,6 +448,7 @@ function fit() {
   const el = $("chiffre"), scene = $("scene"), cols = +el.dataset.cols;
   const room = (parseFloat(css("--place")) / 100) * scene.clientWidth, tall = (parseFloat(css("--haut")) / 100) * scene.clientHeight;
   if (cols) { el.style.fontSize = `${Math.max(2, Math.floor(Math.min(room / cols, tall / ROWS))) * ROWS}px`; return; } // whole squares
+  el.style.paddingBottom = /[gjpqy]/.test(el.dataset.text) ? ".2em" : ""; // the line passes under the letters
   el.style.fontSize = "100px";
   el.style.fontSize = `${Math.floor(Math.min((room / el.getBoundingClientRect().width) * 100, tall * 0.8))}px`;
 }
@@ -483,7 +484,7 @@ function show(p, enter = false) {
   state.verdict = p.status === "proposed" ? null : p.status === "rejected" ? "refus" : "fait";
   body.dataset.state = state.verdict || "question"; body.dataset.mode = m.mode;
   text("question", question(p, d));
-  const t = $("trace"); t.hidden = !p.trace_url; if (p.trace_url) t.href = p.trace_url;
+  if (document.body.dataset.vue === "pourquoi") why();
   if (m.mode === "slot") {
     const s = d.times[m.value], e = new Date(s.getTime() + m.len * p.chart.step_seconds * 1000);
     squares($("chiffre"), `${d.hour(s)} à ${d.hour(e)}`); precise(clean(p.action_text || ""), d.day(s));
@@ -674,7 +675,7 @@ async function choice() {
   f.dataset.way = free ? "simple" : way; text("erreur", way === "code" && state.locked ? LOCKED : "");
   $("cases").hidden = !digits; $("appui").hidden = free || way !== "hold"; $("envoyer").hidden = !free && way === "hold"; $("facon").hidden = free; $("qr").hidden = true;
   text("envoyer", way === "face" && !free ? "Utiliser Face ID ou Touch ID" : no ? "Refuser" : "Accepter"); $("envoyer").disabled = digits && way === "code" && state.locked;
-  text("reste", Math.ceil(state.hold.needs));
+  figure(String(Math.ceil(state.hold.needs)));
   text("consigne", free ? "" : { hold: "Garde le doigt sur le bouton : les 999 autres futurs s'éteignent. Si tu lâches, ils reviennent.", face: "L'agent n'a pas ton visage, ni ton doigt.",
     app: "Entre les 6 chiffres de ton application.", code: "Entre les 6 chiffres affichés dans ton terminal." }[way]);
   if (way === "app" && !free && !state.app) {
@@ -741,13 +742,24 @@ $("cle").addEventListener("submit", async (e) => {
 });
 
 /* A finger on the button: each square that fills puts futures out; let go, and they come back. */
-const finger = $("appui"), bits = Array.from({ length: 100 }, (_, i) => { const b = document.createElement("i"); b.style.order = (i * 37) % 100; return b; });
+const finger = $("appui"), bits = Array.from({ length: 110 }, (_, i) => { const b = document.createElement("i"); b.style.order = (i * 37) % 110; return b; });
 $("carres").append(...bits);
+
+/* The seconds left, in squares: the same squares move from one figure to the next, and end as a tick. */
+GLYPHS["Oui"] = "...... ...... .....# ....## #..##. ##.##. .###.. ..#... ......";
+const dots = Array.from({ length: 38 }, () => document.createElement("i"));
+$("pixels").append(...dots);
+function figure(c) {
+  if ($("reste").textContent === c) return;
+  text("reste", c);
+  const on = GLYPHS[c].split(" ").flatMap((row, y) => [...row].flatMap((q, x) => (q === "#" ? [[x + 2, y + 1]] : [])));
+  dots.forEach((d, i) => { const [x, y] = on[Math.floor((i * on.length) / dots.length)]; d.style.transform = `translate(${x * 100}%, ${y * 100}%)`; d.style.transitionDelay = `${(i * 7) % 90}ms`; });
+}
 let press = null;
 function pressing(p) {
   state.anim = { out: p, cat: 1, knob: 1 - p, held: true }; draw();
-  bits.forEach((b, i) => b.classList.toggle("on", i < p * 100));
-  text("reste", Math.max(0, Math.ceil(state.hold.needs * (1 - p))) || "Oui");
+  bits.forEach((b, i) => b.classList.toggle("on", i < p * 110));
+  figure(String(Math.max(0, Math.ceil(state.hold.needs * (1 - p))) || "Oui"));
 }
 async function down() {
   if (press) return;

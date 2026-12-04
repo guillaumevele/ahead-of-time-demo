@@ -36,6 +36,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 import tomllib
 import uuid
 from dataclasses import replace
@@ -112,10 +113,14 @@ def validate_spec(spec: dict) -> dict:
 
 def series(store: Store, sql: str) -> pd.Series:
     """The spec's series, by name or by one read-only SELECT (same checks as the MCP server)."""
-    df = store.session.query(check_select(series_sql(sql)), "DataFrame")
+    full, start = check_select(series_sql(sql)), time.monotonic()
+    df = store.session.query(full, "DataFrame")
+    ms = round((time.monotonic() - start) * 1000)
     if df.shape[1] < 2:
         raise ValueError("series_sql must return two columns: time, value")
-    return regular_series(df.iloc[:, 0], df.iloc[:, 1])
+    y = regular_series(df.iloc[:, 0], df.iloc[:, 1])
+    y.attrs = {"sql": full, "rows": len(df), "query_ms": ms}
+    return y
 
 
 def chart(y: pd.Series, fc: F.QuantileForecast) -> dict:
@@ -300,7 +305,8 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
     with tracer.observe("agent", f"decide:{spec['name']}", input={"action_id": action_id, "spec": spec}) as root:
         with tracer.observe("tool", "clickhouse.series", input={"sql": spec["series_sql"]}) as obs:
             y = series(store, spec["series_sql"]) if y is None else y
-            obs.update(output={"points": len(y), "last": str(y.index[-1])})
+            obs.update(output=dict(y.attrs) | {"points": len(y), "first": str(y.index[0]), "last": str(y.index[-1]),
+                                                "sample": [[str(t), round(float(v), 1)] for t, v in y.iloc[-5:].items()]})
         extra = critical_level(spec) if spec["kind"] == "quantity" else spec.get("level") if spec["kind"] == "threshold" else None
         say("forecast")
         with tracer.observe("tool", "timestral.forecast", input={"model": F.MODEL_ID, "horizon": spec["horizon"]}) as obs:
@@ -315,6 +321,9 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             mid = fc.median[:, None]
             fc = replace(fc, quantiles=mid + tested["spread"] * (fc.quantiles - mid))
             table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
+        if spec["kind"] == "quantity":
+            with tracer.observe("tool", "cost.level", input={k: spec[k] for k in ("cost_under", "cost_over")}) as obs:
+                obs.update(output={"level": extra, "value": reference(spec, table).get("value")})
         context, told = None, ""
         if note:
             from . import note as N
@@ -351,11 +360,13 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             result = {"id": action_id, "status": "invalid", "reason": reason}
         else:
             proposal |= {"llm_model": os.environ.get("MISTRAL_MODEL", "mistral-large-4"), "action": spec["name"], "kind": spec["kind"], "spec": spec,
-                         "forecast_model": F.MODEL_ID, "trace_id": trace_id, "chart": chart(y, fc), "tested": tested, "trace_url": tracer.url(trace_id)}
+                         "forecast_model": F.MODEL_ID, "trace_id": trace_id, "chart": chart(y, fc), "tested": tested, "trace_url": tracer.url(trace_id),
+                         "steps": tracer.steps}
             if context:
                 proposal["context"] = context
             store.log_event(action_id, "proposed", "agent:mistral", proposal)
-            result = {"id": action_id, "status": "proposed", **{k: v for k, v in proposal.items() if k not in ("spec", "chart")}}
+            tracer.steps = []  # the next run starts from nothing
+            result = {"id": action_id, "status": "proposed", **{k: v for k, v in proposal.items() if k not in ("spec", "chart", "steps")}}
         root.update(output=result)
         if tested:
             tracer.score(trace_id, "backtest_gain", tested["gain"], f"error against copying the week before, {tested['periods']} hidden periods")

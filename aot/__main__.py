@@ -53,7 +53,7 @@ def _ask(args) -> int:
     try:
         told = memo.stories(everything[:12], data)
         told = memo.known(told) + [{"to_remember": memo.lessons(told)}]
-        line({"end": ask.run(text, current, data, _Log(), tracing.from_env(), history=told,
+        line({"end": ask.run(text, current, data, _Log(), tracing.from_env(lambda s: line({"done" if "ms" in s else "doing": s})), history=told,
                              say=lambda step: line({"step": step}), allow_untraced=args.allow_untraced)})
     except (ValueError, tracing.UntracedRunError) as err:
         print(f"refused: {err}", file=sys.stderr)
@@ -86,7 +86,7 @@ def _add(args) -> int:
             y = generic.series(data, spec["series_sql"])
         finally:
             data.close()
-        r = generic.propose(_Log(), spec, tracing.from_env(), y=y, allow_untraced=args.allow_untraced, say=lambda step: line({"step": step}))
+        r = generic.propose(_Log(), spec, tracing.from_env(lambda s: line({"done" if "ms" in s else "doing": s})), y=y, allow_untraced=args.allow_untraced, say=lambda step: line({"step": step}))
         line({"end": {"do": "proposed", "id": r["id"], "data": source["about"]} if r["status"] == "proposed" else
               {"do": "answer", "text": "Les données sont prêtes, mais l'agent n'a pas trouvé de proposition valable. Pose-moi une question."}})
     except (OSError, ValueError, tracing.UntracedRunError) as err:
@@ -155,7 +155,7 @@ def _review(action_id: str) -> int:
     if proposal is None:
         print(f"no proposal with id {action_id}", file=sys.stderr)
         return 1
-    print(json.dumps({k: v for k, v in proposal.items() if k != "chart"}, indent=2, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in proposal.items() if k not in ("chart", "steps")}, indent=2, ensure_ascii=False))
     operator = input("Operator name: ")
     typed = input(f"Type '{approval.confirmation_phrase(action_id)}' to approve, anything else rejects: ")
     with Store.brief() as store:

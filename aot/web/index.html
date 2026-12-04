@@ -10,12 +10,14 @@
 <script src="app.js" defer></script>
 <script src="ronron.js" defer></script>
 <script src="talk.js" defer></script>
+<script src="why.js" defer></script>
 <script src="en.js" defer></script>
 </head>
 <body data-state="attente" data-vue="decider" data-style="sobre">
 <aside>
   <div id="onglets" role="tablist" aria-label="Parties de la page">
     <button type="button" role="tab" data-vue="decider" aria-selected="true">Décider</button>
+    <button type="button" role="tab" data-vue="pourquoi" aria-selected="false">Pourquoi</button>
     <button type="button" role="tab" data-vue="memo" aria-selected="false">Mémo</button>
   </div>
   <ul id="liste" aria-label="Décisions"></ul>
@@ -38,7 +40,7 @@
   <div id="haut" class="compte"><b></b><span></span></div>
   <div id="bas" class="compte"><b></b><span></span></div>
   <p id="temps" aria-hidden="true"></p>
-  <p id="echelle" aria-hidden="true">1 carré = 1 futur possible sur 1 000</p>
+  <p id="echelle" aria-hidden="true">À droite, 1 carré = 1 futur sur 1 000</p>
 
   <label id="limite-label" for="limite"></label>
   <input id="limite" type="range">
@@ -54,12 +56,18 @@
     <div id="gestes">
       <button type="button" class="capsule" id="non">Refuser</button>
       <button type="button" class="capsule plein" id="oui">Accepter</button>
-      <p>L'agent ne peut pas valider à ta place. <a id="trace" target="_blank" rel="noopener" hidden>Voir ses étapes</a></p>
+      <p>L'agent ne peut pas valider à ta place. <button type="button" class="lien" id="trace">Voir ses étapes</button></p>
     </div>
     <button type="button" class="capsule" id="suite" hidden>Décision suivante</button>
   </footer>
 </main>
 </div>
+
+<section id="raisons" aria-label="Pourquoi ce résultat" hidden>
+  <h1 id="quoi"></h1>
+  <ol id="etapes" aria-live="polite"></ol>
+  <div id="preuve"></div>
+</section>
 
 <section id="memo" aria-label="Mémo" hidden>
   <ul id="lecons" aria-live="polite"></ul>
@@ -92,7 +100,7 @@
       <label id="facon">Façon d'accepter <select id="maniere"></select></label>
     </div>
     <div>
-      <button type="button" id="appui" aria-label="Reste appuyé pour accepter"><span id="carres" aria-hidden="true"></span><b id="reste"></b></button>
+      <button type="button" id="appui" aria-label="Reste appuyé pour accepter"><span id="carres" aria-hidden="true"></span><span id="pixels" aria-hidden="true"></span><b id="reste"></b></button>
       <a id="qr" hidden></a>
       <div id="cases">
         <input id="code" name="code" inputmode="numeric" maxlength="7" autocomplete="one-time-code" aria-label="Code à 6 chiffres" aria-describedby="erreur">
