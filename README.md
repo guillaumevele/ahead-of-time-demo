@@ -233,6 +233,23 @@ The proposal records the gap with the reference, so the person approving sees it
 2026-12-03 with Mistral Large 4 on the three examples, then from Mistral Vibe through
 `propose_action` (76 s, recorded and waiting for a human).
 
+## The decision screen
+
+```bash
+uv run python -m aot screen     # prints a 6-digit code, serves http://127.0.0.1:18770
+```
+
+The proposal is drawn as a thousand possible futures against one limit. Grab the limit (mouse, or
+arrow keys) to see how many futures fall on each side; exploring never changes what is approved.
+Saying yes or no takes the 6-digit code, which is only printed in that terminal and changes after
+every decision. A yes runs the same dry run as `aot execute`, with the same receipt. Five wrong codes lock the
+screen until it is restarted.
+
+Each future keeps the same level of luck from start to end, the assumption behind the reference
+rule, and is clamped at the outermost forecast levels (the small spikes at both ends of the pile).
+Proposals made before charts were stored are not listed. The page has no dependency and loads
+nothing from the network.
+
 ## Your own data
 
 Copy `sources.example.toml` to `sources.toml` (git-ignored), describe each series (a file from the
@@ -326,6 +343,7 @@ aot/metrics.py        MAE, MASE scale, weighted quantile loss, coverage
 aot/backtest.py       rolling-origin backtest, bootstrap, --check
 aot/agent.py          Mistral Large prompt, guardrail, proposal
 aot/approval.py       human decision, gated dry-run execution
+aot/screen.py         decision screen server (aot/web/ is the page)
 aot/proof.py          agent-proof-kit gate and receipts
 aot/tracing.py        Langfuse wrapper, refusal of untraced runs
 policies/             gate policy (derived from agent-proof-kit's high-stakes policy)
