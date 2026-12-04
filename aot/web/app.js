@@ -213,6 +213,7 @@ function draw() {
   };
 
   if (a.cat < 1) return open(a.cat, shade, horizon);
+  reveal();
   if (slot) { ctx.fillStyle = css("--creneau"); ctx.fillRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line); }
   low.width = Math.ceil(W / CELL); low.height = Math.ceil(Hc / CELL);
   soft.setTransform(1 / CELL, 0, 0, 1 / CELL, 0, 0);
@@ -234,12 +235,14 @@ function draw() {
   const side = Math.max(1, Math.floor(G.g) - 1);
   for (let i = 0; i < N; i++) {
     const off = a.out ? gone(i, one, a.out) : 0;
+    spots[i] = null;
     if (i === one || off >= 1) continue;
     const t = ease(a.fall * 1.7 - (((i * 377) % N) / N) * 0.7);
     if (t <= 0) continue;
     const [x0, y0] = G.from[i], [x1, y1] = G.land[i];
     ctx.fillStyle = slot && beyond(m, i, limit) && !done ? css("--eteint") : shade(i); ctx.globalAlpha = (done === "refus" ? 0.3 : 1) * (1 - off);
-    ctx.fillRect(Math.round(x0 + (x1 - x0) * t - side / 2), Math.round(y0 + (y1 - y0) * t * (slot ? t : 1) - side / 2), side, side);
+    const x = Math.round(x0 + (x1 - x0) * t - side / 2), y = Math.round(y0 + (y1 - y0) * t * (slot ? t : 1) - side / 2);
+    ctx.fillRect(x, y, side, side); spots[i] = [x, y, side, ctx.fillStyle];
   }
   ctx.globalAlpha = 1;
   horizon();
@@ -266,9 +269,17 @@ function draw() {
   ctx.stroke();
 }
 
-/* The opening: a thousand squares draw Ronron, he blinks, and they become the thousand futures. */
+/* The opening: a thousand squares draw Ronron, he blinks, and they become the thousand futures.
+   Every new decision plays it whole: the squares on screen come back to Ronron first. */
 const OPEN = 3300; // milliseconds
-let shape = null;
+let shape = null, spots = [], start = []; // where each square is now, and where it was when the opening began
+const inOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2); // leaves slowly, lands softly
+const part = (t) => Math.min(1, Math.max(0, t));
+
+function reveal() { // the words arrive with the futures
+  const main = document.querySelector("main");
+  if (main.classList.contains("ouverture")) main.classList.replace("ouverture", "entree");
+}
 
 function open(t, shade, horizon) {
   const { W, Hc, line } = G, now = t * OPEN, cat = Ronron.squares(), big = Math.floor((Math.min(Hc * 0.72 / 11, W * 0.6 / 15)) / 3) * 3, sub = big / 3;
@@ -281,24 +292,35 @@ function open(t, shade, horizon) {
     shape = { big, cells: [] }; order.forEach((i, k) => { shape.cells[i] = cells[k]; });
   }
   const side = Math.max(1, Math.floor(G.g) - 1), shut = now > 1250 && now < 1400;
-  ctx.globalAlpha = Math.max(0, (now - 2300) / 600); if (ctx.globalAlpha > 0) horizon();
+  const leaving = start.some(Boolean) ? part(1 - now / 350) : 0;
+  if (leaving) { ctx.globalAlpha = leaving; ctx.drawImage(low, 0, 0, W, Hc); } // the old futures fade
+  ctx.globalAlpha = Math.max(leaving, part((now - 2300) / 600)); if (ctx.globalAlpha > 0) horizon();
   ctx.globalAlpha = 1;
+  if (now > 2750) reveal();
   for (let i = 0; i < N; i++) {
     const [cx, cy, color, eye] = shape.cells[i], late = ((i * 377) % N) / N;
-    const born = ease((now - late * 520) / 300); if (born <= 0) continue;
-    const fly = Math.min(1, Math.max(0, (now - 1750 - late * 520) / 900)), u = fly < 0.5 ? 4 * fly ** 3 : 1 - (2 - 2 * fly) ** 3 / 2; // leaves slowly, lands softly
-    const [lx, ly] = G.land[i], arc = Math.sin(u * Math.PI) * (late - 0.5) * 190, size = (sub - (sub > 7 ? 1 : 0)) * born * (1 - u) + side * u;
-    ctx.fillStyle = u > 0.55 ? shade(i) : eye && shut ? "#ff8005" : color;
-    ctx.fillRect(Math.round(cx + (lx - side / 2 - cx) * u), Math.round(cy + (ly - side / 2 - cy) * u + arc), Math.ceil(size), Math.ceil(size));
+    const s = start[i], full = sub - (sub > 7 ? 1 : 0), u = inOut(part((now - 1750 - late * 520) / 900));
+    let x = cx, y = cy, size = full, hue = eye && shut ? "#ff8005" : color;
+    if (u > 0) { // Ronron becomes the futures
+      const [lx, ly] = G.land[i];
+      x += (lx - side / 2 - cx) * u; y += (ly - side / 2 - cy) * u + Math.sin(u * Math.PI) * (late - 0.5) * 190; size += (side - full) * u;
+      if (u > 0.55) hue = shade(i);
+    } else if (s) { // the old futures become Ronron
+      const v = inOut(part((now - late * 350) / 750));
+      x = s[0] + (cx - s[0]) * v; y = s[1] + (cy - s[1]) * v + Math.sin(v * Math.PI) * (late - 0.5) * 190; size = s[2] + (full - s[2]) * v;
+      if (v < 0.45) hue = s[3];
+    } else size *= ease((now - late * 520) / 300); // the very first time, they appear in place
+    if (size <= 0) continue;
+    x = Math.round(x); y = Math.round(y); size = Math.ceil(size);
+    ctx.fillStyle = hue; ctx.fillRect(x, y, size, size); spots[i] = [x, y, size, hue];
   }
 }
 
 function opening() {
   const main = document.querySelector("main");
-  shape = null; home();
-  main.classList.remove("entree", "ouverture"); void main.offsetWidth; main.classList.add("entree", "ouverture");
-  setTimeout(() => main.classList.remove("ouverture"), OPEN + 1800);
-  play({ cat: [0, OPEN], grow: [OPEN, 1400] });
+  shape = null; start = spots.slice(); home();
+  main.classList.remove("entree"); main.classList.add("ouverture");
+  play({ cat: [0, OPEN], grow: [OPEN, 1400], ...(state.verdict === "fait" && { out: [OPEN + 1400, 1800] }) });
 }
 
 const grip = (m) => m.mode === "slot"
@@ -333,15 +355,16 @@ const chosen = (id) => { let h = 2166136261; for (const c of id) h = Math.imul(h
 function play(steps) {
   const rest = { grow: 1, fall: 1, out: steps.out ? 1 : 0, cat: 1 };
   if (still.matches) { state.anim = rest; draw(); return; }
-  const t0 = performance.now(), run = (state.run = {}), total = Math.max(...Object.values(steps).map(([s, d]) => s + d));
+  const run = (state.run = {}), total = Math.max(...Object.values(steps).map(([s, d]) => s + d));
+  let last = performance.now(), t = 0; // a slow or hidden page waits: no part is skipped
   const tick = (now) => {
     if (state.run !== run) return;
-    state.anim = { ...rest };
-    for (const [k, [s, d]] of Object.entries(steps)) state.anim[k] = Math.min(1, Math.max(0, (now - t0 - s) / d));
+    t += Math.min(100, Math.max(0, now - last)); last = now; state.anim = { ...rest };
+    for (const [k, [s, d]] of Object.entries(steps)) state.anim[k] = Math.min(1, Math.max(0, (t - s) / d));
     draw();
-    if (now - t0 < total) requestAnimationFrame(tick);
+    if (t < total) requestAnimationFrame(tick);
   };
-  tick(t0);
+  tick(last);
 }
 
 /* ---------- text around the field ---------- */
@@ -462,10 +485,8 @@ function show(p, enter = false) {
   fit(); G = null; layout();
   if (state.verdict === "fait") state.anim = { grow: 1, fall: 1, out: 1, cat: 1 };
   const main = document.querySelector("main");
-  main.classList.remove("entree");
-  if (enter) { void main.offsetWidth; main.classList.add("entree"); }
-  if (enter && !state.verdict && !state.opened) { state.opened = true; opening(); }
-  else if (enter && !state.verdict) play({ grow: [100, 1700], fall: [1000, 1700] }); else draw();
+  main.classList.remove("entree", "ouverture");
+  if (enter) opening(); else draw();
   if (state.verdict && pending.length) $("suite").hidden = false;
 }
 
@@ -482,7 +503,7 @@ function ending(p, m) {
     return;
   }
   const i = chosen(p.id), e = m.mode === "slot" ? m.mean(m.futures[i], m.value) : m.end[i];
-  const lead = `Un futur tiré au hasard parmi les ${num(N)} : `;
+  const lead = `Un futur tiré au hasard parmi les ${num(N)}\u00a0: `;
   if (m.mode === "slot") text("phrase1", `${lead}${num(e)} ${m.unit} en moyenne pendant ce créneau.`);
   else if (p.kind === "quantity") text("phrase1", `${lead}il en faut ${num(e)}. Il en ${e > p.value ? `manque ${num(e - p.value)}` : `reste ${num(p.value - e)}`}.`);
   else text("phrase1", `${lead}${m.over ? "la pointe monte" : "le creux descend"} à ${num(e)} ${m.unit}.`);

@@ -56,6 +56,7 @@ aside { grid-area: 1 / 1; padding: 4.4vh 0 0 clamp(20px, 2.2vw, 44px); min-heigh
 #liste :is(span, em) { font-style: normal; font-size: .88em; }
 #liste button:is(:hover, [aria-current]) { color: var(--craie); }
 #liste [aria-current] strong { color: var(--accent); }
+[data-style="sobre"][data-state="fait"][data-vue="decider"] #liste [aria-current] strong { color: var(--craie); } /* dark ground */
 
 #style { margin-top: auto; justify-self: start; align-self: flex-start; font-size: .88em; color: var(--doux); text-decoration: underline; text-underline-offset: .22em; padding-bottom: 1em; }
 #style:hover { color: var(--craie); }
@@ -209,10 +210,9 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 /* Arrival: the number settles on the line while the futures open. */
 @media (prefers-reduced-motion: no-preference) {
   main.entree #decision { animation: pose .9s var(--ressort) both; }
-  main.entree :is(.compte, #temps) { animation: voir .7s ease 1.5s both; }
+  main.entree :is(.compte, #temps) { animation: voir .7s ease 1s both; }
   main.entree :is(h1, footer) { animation: voir .6s ease both; }
-  main.ouverture :is(#decision, h1, footer) { animation-delay: 2.75s; }
-  main.ouverture :is(.compte, #temps) { animation-delay: 3.6s; }
+  main.ouverture :is(#decision, h1, footer, .compte, #temps, #borne) { opacity: 0; pointer-events: none; }
   body.bascule #borne.fin { animation: voir .6s ease 2.3s both; }
   body.bascule #coche * { animation: trait .7s ease 1.9s both; }
 }
