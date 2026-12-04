@@ -34,7 +34,7 @@ if (document.documentElement.lang === "en") {
     [`Neuf fois sur dix, (la pointe|le creux) sera entre ${n} et ${n} (.+)\\.`, (_, a, b, c, d) => `Nine times out of ten, the ${a === "la pointe" ? "peak" : "low"} will be between ${b} and ${c} ${d}.`],
     ["Le code a recalculé le même chiffre\\.(.*)", (_, a) => "Code computed the same figure." + cost(a)], [`Le code, lui, calcule ${n}\\.(.*)`, (_, a, b) => `Code computes ${a}.` + cost(b)],
     ["La règle simple (choisit le même créneau|dit la même chose)\\.", "The simple rule agrees."], ["La règle simple (choisit un autre créneau|dit le contraire)\\.", "The simple rule disagrees."],
-    ["Chaque fil est un futur possible\\. .+", "Each thread is a possible future."],
+    ["Mille futurs possibles, en carrés\\. .+", "A thousand possible futures, in squares."],
     ["Testé sur (\\d+) (jours|semaines|périodes) (jamais vue?s par le modèle|du passé, cachée?s au modèle) : (.+)\\.", (_, a, b, c, d) =>
       `Tested on ${a} ${{ jours: "days", semaines: "weeks" }[b] || "periods"} ${c.startsWith("jamais") ? "the model had never seen" : "hidden from the model"}: ${d.startsWith("décider") ? `deciding this way would have cost ${d.includes("autant") ? "the same as" : `${d.match(/\d+/)} % ${d.includes("de moins") ? "less" : "more"} than`} copying the week before` : d.startsWith("aussi") ? "as good as copying the week before" : d.startsWith("recopier") ? `copying the week before does better, by ${d.match(/\d+/)} %` : `${d.match(/\d+/)} % less error than copying the week before`}.`],
     [`Et avec ${n} \\? Se tromper coûterait (.+), en moyenne\\.`, (_, a, b) => `And with ${a}? Being wrong would cost ${b.replace("autant", "the same").replace("de plus", "more").replace("de moins", "less")}, on average.`],

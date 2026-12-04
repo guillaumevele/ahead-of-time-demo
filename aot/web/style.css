@@ -255,3 +255,5 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
   main { padding-inline: 20px; }
   .compte b svg { height: 2em; } #gestes p, #phrase3 { display: none; }
 }
+
+[data-mode="slot"] #echelle { display: none; } /* the hours take the whole width */

@@ -2,7 +2,7 @@
 /* One thousand possible futures, one limit, one person.
 
    Each future keeps the same level of luck from start to end (the assumption behind the reference
-   rule, which adds up per-step quantiles). It is drawn as a thread and lands as a grain on the axis
+   rule, which adds up per-step quantiles). Together they draw a field of squares, and each lands as a grain on the axis
    of the decision: a total, a peak, or a best moment. The person can grab the limit and feel what
    changes; only the agent's proposal can be accepted. */
 
@@ -134,23 +134,41 @@ function layout() {
     const x = (h) => ((h + 0.5) / m.H) * x1, start = G.y(m.p.chart.past.value.at(-1));
     G.pts = m.futures.map((f) => [[0, start], ...f.map((v, h) => [x(h), G.y(v)]), [x1, G.y(f.at(-1))]]);
   }
-  G.paths = G.pts.map(smooth);
   grains(m);
+  weave();
 }
 
-/* Monotone cubic through the points: no overshoot, so a thread never invents a peak. */
-function smooth(p) {
-  const n = p.length, path = new Path2D(), s = [], t = [];
-  for (let i = 0; i < n - 1; i++) s.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0] || 1));
-  t.push(s[0]);
-  for (let i = 1; i < n - 1; i++) t.push(s[i - 1] * s[i] <= 0 ? 0 : (2 * s[i - 1] * s[i]) / (s[i - 1] + s[i]));
-  t.push(s[n - 2]);
-  path.moveTo(p[0][0], p[0][1]);
-  for (let i = 0; i < n - 1; i++) {
-    const h = (p[i + 1][0] - p[i][0]) / 3;
-    path.bezierCurveTo(p[i][0] + h, p[i][1] + t[i] * h, p[i + 1][0] - h, p[i + 1][1] - t[i + 1] * h, p[i + 1][0], p[i + 1][1]);
+const along = (pts, x) => { let k = 1; while (k < pts.length - 1 && pts[k][0] < x) k++; const [a, b] = [pts[k - 1], pts[k]]; return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1); };
+
+/* The futures over time, in squares: at most one thousand, on one grid. Where few futures pass, the square is smaller. */
+function weave() {
+  let area = 0; for (let x = 8; x < G.x1; x += 16) area += 16 * (along(G.pts[0], x) - along(G.pts[N - 1], x));
+  for (let c = Math.max(4, Math.floor(G.g), Math.floor(Math.sqrt(area / N))); ; c++) {
+    const cells = [];
+    for (let x = G.x1 - c; x >= 0; x -= c) {
+      const ys = G.pts.map((p) => along(p, Math.max(0, x + c / 2))), row = (y) => Math.floor((y - G.line) / c), n = new Map();
+      ys.forEach((y, i) => { const r = row(y), t = n.get(r) || [0, 0]; t[0]++; t[1] += i; n.set(r, t); });
+      const top = row(ys[N - 1]), end = row(ys[0]), most = Math.max(...[...n.values()].map((t) => t[0]));
+      for (let r = top; r <= end; r++) {
+        const t = n.get(r); if (!t) continue;
+        const side = Math.max(2, Math.round((c - 1) * Math.min(1, 0.4 + 1.1 * Math.sqrt(t[0] / most))));
+        cells.push([x + (c - side) / 2, G.line + r * c + (c - side) / 2, side, Math.round(t[1] / t[0])]);
+      }
+    }
+    if (cells.length <= N) { G.c = c; G.cells = cells; return; }
   }
-  return path;
+}
+
+/* One future, as a staircase of squares. */
+function stairs(pts) {
+  const c = G.c, out = []; let last = null;
+  for (let x = G.x1 - c; x >= 0; x -= c) {
+    const r = Math.floor((along(pts, Math.max(0, x + c / 2)) - G.line) / c);
+    const from = last === null ? r : last < r ? last + 1 : last > r ? last - 1 : r;
+    for (let k = Math.min(from, r); k <= Math.max(from, r); k++) out.push([x, G.line + k * c]);
+    last = r;
+  }
+  return out;
 }
 
 /* Where each grain lands: one grain per future, none hidden. */
@@ -189,7 +207,7 @@ const ramp = (from, to) => Array.from({ length: SHADES }, (_, k) =>
   `rgb(${from.map((c, j) => Math.round(c + ((to[j] - c) * k) / (SHADES - 1))).join(" ")})`);
 const rgb = (name) => css(name).match(/\w\w/g).map((h) => parseInt(h, 16));
 let HOLDS, FAILS;
-const low = document.createElement("canvas"), soft = low.getContext("2d");
+const square = (x, y, side) => { const l = Math.round(x), t = Math.round(y); ctx.fillRect(l, t, Math.max(1, Math.round(x + side) - l), Math.max(1, Math.round(y + side) - t)); };
 
 let queued = false;
 const paint = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
@@ -200,7 +218,7 @@ function draw() {
   tag();
   const { W, Hc, line } = G, m = state.model, ink = css("--ligne");
   ctx.clearRect(0, 0, W, Hc);
-  const plain = body.dataset.style === "sobre", CELL = plain ? 1 / Math.min(devicePixelRatio || 1, 2) : 5; // one square of the futures
+  const plain = body.dataset.style === "sobre";
   const accent = css("--accent"), holds = css("--suffit"), fails = css("--manque");
   HOLDS = ramp(rgb("--suffit"), rgb("--suffit-loin")); FAILS = ramp(rgb("--manque"), rgb("--manque-loin"));
   const a = state.anim || { out: 0, cat: 1, knob: 1 };
@@ -217,38 +235,32 @@ function draw() {
   };
 
   const grain = (i) => (slot && beyond(m, i, limit) && !done ? css("--eteint") : shade(i));
-  const threads = () => {
-    low.width = Math.ceil(W / CELL); low.height = Math.ceil(Hc / CELL);
-    soft.setTransform(1 / CELL, 0, 0, 1 / CELL, 0, 0);
-    soft.lineWidth = plain ? 0.95 : CELL * 0.55;
-    for (let i = 0; i < N; i++) {
-      if (i === one) continue;
-      const off = a.out ? gone(i, one, a.out) : 0;
-      if (off >= 1) continue;
-      soft.strokeStyle = shade(i); soft.globalAlpha = (done === "refus" ? 0.1 : slot ? 0.3 : plain ? 0.55 : 1) * (1 - off);
-      soft.stroke(G.paths[i]);
+  const thin = done === "refus" ? 0.35 : slot ? 0.5 : 1;
+  const field = () => {
+    for (const [x, y, side, i] of G.cells) {
+      const k = side * (1 - (a.out ? gone(i, one, a.out) : 0)); if (k < 1) continue;
+      ctx.fillStyle = shade(i); ctx.globalAlpha = thin; square(x + (side - k) / 2, y + (side - k) / 2, k);
     }
-    if (one >= 0) { // the only future left, lit
-      soft.globalAlpha = 1; soft.strokeStyle = beyond(m, one, m.value) && !slot ? fails : holds; soft.lineWidth = (plain ? 5 : CELL * 2) * a.out; soft.stroke(G.paths[one]);
-    }
+    ctx.globalAlpha = 1;
+    if (one < 0) return;
+    ctx.fillStyle = beyond(m, one, m.value) && !slot ? fails : holds; // the only future left, lit
+    const k = (G.c - 1) * a.out; for (const [x, y] of stairs(G.pts[one])) square(x + (G.c - k) / 2, y + (G.c - k) / 2, k);
   };
-  const field = () => { ctx.imageSmoothingEnabled = false; ctx.drawImage(low, 0, 0, low.width * CELL, low.height * CELL); };
   const band = () => { if (slot) { ctx.fillStyle = css("--creneau"); ctx.fillRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line); } };
   const g = G;
-  if (a.cat < 1) return open(a.cat * OPEN, { threads, field, band, horizon, places: () => places(m, g, shade, grain) });
-  reveal(); band(); threads(); field();
+  if (a.cat < 1) return open(a.cat * OPEN, { thin, band, horizon, places: () => places(g, shade, grain) });
+  reveal(); band(); field();
 
   const side = Math.max(1, Math.floor(G.g) - 1);
   for (let i = 0; i < N; i++) {
-    const off = a.out ? gone(i, one, a.out) : 0;
-    if (i === one || off >= 1) continue;
+    const k = side * (1 - (a.out ? gone(i, one, a.out) : 0));
+    if (i === one || k < 1) continue;
     const [x, y] = G.land[i];
-    ctx.fillStyle = grain(i); ctx.globalAlpha = (done === "refus" ? 0.3 : 1) * (1 - off);
-    ctx.fillRect(Math.round(x - side / 2), Math.round(y - side / 2), side, side);
+    ctx.fillStyle = grain(i); ctx.globalAlpha = done === "refus" ? 0.35 : 1; square(x - k / 2, y - k / 2, k);
   }
   ctx.globalAlpha = 1;
   horizon();
-  spots = () => (one < 0 ? places(m, g, shade, grain) : Array(2 * N).fill([g.from[one][0] - 11, g.from[one][1] - 11, 22, css("--suffit")]));
+  spots = () => (one < 0 ? places(g, shade, grain) : Array(2 * N).fill([g.from[one][0] - 11, g.from[one][1] - 11, 22, css("--suffit")]));
 
   if (one >= 0) { // the only future left, lit
     const [x, y] = G.from[one], k = 22 * a.out;
@@ -257,9 +269,8 @@ function draw() {
   if (done) return;
 
   if (!slot && Math.abs(state.at - m.value) > m.step / 2) {
-    const y = G.y(state.at); ctx.strokeStyle = accent; ctx.lineWidth = plain ? 3.5 : 5;
-    if (m.mode === "pace") ctx.stroke(smooth(G.lever(state.at)));
-    else { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(G.x1, y); ctx.stroke(); } // stops at the knob
+    const y = G.y(state.at), lever = m.mode === "pace" ? G.lever(state.at) : [[0, y], [G.x1, y]], k = Math.max(3, Math.round(G.c / 3));
+    ctx.fillStyle = accent; for (let x = G.x1 - G.c; x > 0; x -= G.c) square(x + (G.c - k) / 2, along(lever, x + G.c / 2) - k / 2, k); // stops at the knob
   }
   const [x, y] = grip(m), k = Math.max(1, Hc / 900), size = (state.held ? 25 : 22) * k * ease(a.knob); // the knob of a slider: white, lifted by its shadow
   if (a.knob <= 0) return;
@@ -287,25 +298,10 @@ function ordered(list) {
 }
 
 /* The picture as squares: one thousand for the futures over time, one thousand for where they end. [x, y, side, colour, is a future over time] */
-function places(m, g, shade, grain) {
-  const at = (pts, x) => { let k = 1; while (k < pts.length - 1 && pts[k][0] < x) k++; const [a, b] = [pts[k - 1], pts[k]]; return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1); };
-  let cells;
-  for (let c = 4; ; c += 0.5) {
-    cells = [];
-    for (let x = 0; x < g.x1 - c / 2; x += c) {
-      const top = at(g.pts[N - 1], x + c / 2), tall = at(g.pts[0], x + c / 2) - top, n = Math.max(1, Math.round(tall / c));
-      for (let k = 0; k < n; k++) cells.push([x, top + (tall * (k + 0.5)) / n - c / 2, c]);
-    }
-    if (cells.length <= N) break;
-  }
-  for (const cell of cells) { // the colour of the future that passes there
-    const x = cell[0] + cell[2] / 2, y = cell[1] + cell[2] / 2;
-    let a = 0, b = N - 1;
-    while (b - a > 1) { const k = (a + b) >> 1; if (at(g.pts[k], x) > y) a = k; else b = k; }
-    cell.push(shade(a), true);
-  }
+function places(g, shade, grain) {
   const side = Math.max(1, Math.floor(g.g) - 1);
-  return [...Array.from({ length: N }, (_, i) => cells[i % cells.length]), ...g.land.map(([x, y], i) => [x - side / 2, y - side / 2, side, grain(i), false])];
+  return [...Array.from({ length: N }, (_, i) => { const [x, y, s, k] = g.cells[i % g.cells.length]; return [x, y, i < g.cells.length ? s : 0, shade(k), true]; }),
+    ...g.land.map(([x, y], i) => [x - side / 2, y - side / 2, side, grain(i), false])];
 }
 
 function reveal() { // the words arrive with the picture
@@ -320,10 +316,8 @@ function open(now, see) {
     const cat = Ronron.squares().flatMap(([x, y, color, eye]) => Array.from({ length: 9 }, (_, k) => [x0 + x * big + (k % 3) * sub, y0 + y * big + Math.floor(k / 3) * sub, sub - (sub > 7 ? 1 : 0), color, eye]));
     o.G = G; o.cat = ordered(Array.from({ length: 2 * N }, (_, k) => cat[k % cat.length])); o.end = ordered(see.places());
   }
-  const before = o.start.length ? part(1 - now / 300) : 0, after = part((now - 2550) / 500), shut = now > 1250 && now < 1400;
-  if (before) { ctx.globalAlpha = before; see.field(); } // the old futures fade
-  else if (!o.drawn) { see.threads(); o.drawn = true; }
-  if (after) { ctx.globalAlpha = after; see.band(); see.field(); } // the new ones take the place of the squares
+  const after = part((now - 2550) / 500), shut = now > 1250 && now < 1400;
+  if (after) { ctx.globalAlpha = after; see.band(); ctx.globalAlpha = 1; }
   spots = o.cat.map((c, k) => {
     const late = ((k * 377) % (2 * N)) / (2 * N), u = inOut(part((now - 1650 - late * 150) / 950)), s = o.start[k], e = o.end[k];
     const [from, to, t] = u > 0 ? [c, e, u] : [s || c, c, inOut(part((now - late * 150) / 850))];
@@ -331,11 +325,10 @@ function open(now, see) {
     return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, size, u > 0 ? (u > 0.5 ? e[3] : c[3]) : s && t < 0.5 ? s[3] : shut && c[4] ? "#ff8005" : c[3], u > 0 && e[4]];
   });
   for (const [x, y, size, hue, over] of spots) {
-    if (size <= 0) continue;
-    ctx.globalAlpha = over ? Math.min(1, 2 - 2 * after) : 1; ctx.fillStyle = hue;
-    const l = Math.round(x), t = Math.round(y); ctx.fillRect(l, t, Math.max(1, Math.round(x + size) - l), Math.max(1, Math.round(y + size) - t));
+    if (size < 0.5) continue;
+    ctx.globalAlpha = over ? 1 + (see.thin - 1) * after : 1; ctx.fillStyle = hue; square(x, y, size);
   }
-  ctx.globalAlpha = Math.max(before, part((now - 2200) / 500)); if (ctx.globalAlpha > 0) see.horizon();
+  ctx.globalAlpha = part((now - 2200) / 500); if (ctx.globalAlpha > 0) see.horizon();
   ctx.globalAlpha = 1;
   if (now > 2300) reveal();
 }
@@ -401,7 +394,7 @@ function words() {
   const m = state.model, p = m.p, d = m.d, limit = state.limit, out = count(m, limit), here = limit === m.value;
   const sorted = m.mode === "slot" ? null : [...m.end].sort((a, b) => a - b);
   const u = m.unit, luck = p.chart.step_seconds >= DAY ? "une période forte l'est du début à la fin" : "une journée forte l'est du début à la fin";
-  text("phrase3", p.tested ? proof(p) : `Chaque fil est un futur possible. On suppose qu'${luck}.`);
+  text("phrase3", p.tested ? proof(p) : `Mille futurs possibles, en carrés. On suppose qu'${luck}.`);
 
   if (m.mode === "slot") {
     const load = m.futures.map((f) => m.mean(f, limit)).sort((a, b) => a - b), gap = m.futures.reduce((t, f) => t + m.mean(f, limit) - m.mean(f, m.value), 0) / N;
