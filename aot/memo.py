@@ -119,4 +119,4 @@ def lessons(told: list[dict]) -> list[dict]:
             out.append({"title": "À demander à l'équipe", "id": wet["id"], "text": f"Quel temps fera-t-il ? {wet['label']} : {wet['rain']:g} heures de pluie."})
         out.append({"title": "La correction évite les grosses erreurs", "id": high["id"],
                     "text": f"Elle a rapproché du réel {sum(r['helped'] for r in days)} jours sur {len(days)}."})
-    return out[:3]
+    return [x | {"text": x["text"].replace(" :", "\u00a0:").replace(" ?", "\u00a0?")} for x in out[:3]]  # never a line that starts with a colon
