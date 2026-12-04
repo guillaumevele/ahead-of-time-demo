@@ -26,6 +26,8 @@ SERIES = {
     "fr_load": (SNAPSHOT, "date_heure", "consommation", 4),
     "paris_bike": (ROOT / "data" / "paris_bike_sebastopol_sn_snapshot.csv", "date", "sum_counts", 1),
 }
+# Kept apart from SERIES, which the preregistered backtest goes through.
+MORE_SERIES = {"paris_bike_year": (ROOT / "data" / "paris_bike_sebastopol_sn_year.csv", "date", "sum_counts", 1)}
 GRID_START, GRID_END = "2026-09-01 00:00:00", "2026-11-19 00:00:00"  # UTC, end exclusive
 DEFAULT_DB_PATH = ROOT / ".chdb"
 
@@ -123,7 +125,7 @@ class Store:
 
     def load_series(self, name: str = "fr_load") -> int:
         """Idempotent load of one frozen CSV. Returns the row count for that series."""
-        csv_path, ts_col, value_col, _ = SERIES[name]
+        csv_path, ts_col, value_col, _ = (SERIES | MORE_SERIES)[name]
         path = str(csv_path.resolve()).replace("'", "\\'")
         self.session.query(f"ALTER TABLE aot.raw DELETE WHERE series = '{name}' SETTINGS mutations_sync = 2")
         self.session.query(

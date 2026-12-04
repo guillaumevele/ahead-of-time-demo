@@ -250,6 +250,30 @@ rule, and is clamped at the outermost forecast levels (the small spikes at both 
 Proposals made before charts were stored are not listed. The page has no dependency and loads
 nothing from the network.
 
+## What the team knows and the numbers do not
+
+A forecast only knows the past of its own series. On the decision screen, a person can paste a
+message ("tomorrow is a public holiday") and the agent proposes again:
+
+- Mistral only says which known kind of event the message announces, on which day, and quotes it.
+  It gives no figure;
+- code checks that the quote is in the message and that the day is one of the forecast days;
+- code measures what such days did before (counted over forecast, each seen from the day before)
+  and corrects the forecast of that day by the median. Fewer than 3 comparable days: no correction.
+
+Past events are in `data/events.csv`. The corrected proposal replaces the first one on the screen,
+and still needs a person's yes.
+
+```bash
+uv run python -m aot propose --spec specs/velo-jour-ferie.toml   # then paste a message on the screen
+uv run python -m aot.note                                        # replays every public holiday
+```
+
+Run on 2026-12-04 on the Sebastopol bike counter, weekday public holidays with at least 3 earlier
+ones: the mean absolute error falls from 1972 to 1292 bikes a day, over **6 days only**. The corrected
+forecast is closer on 3 of the 6: it avoids the large misses more than it wins every day. The example
+of 1 May was chosen because it works (11,523 proposed without the message, 8,850 with it, 7,867 counted).
+
 ## Your own data
 
 Copy `sources.example.toml` to `sources.toml` (git-ignored), describe each series (a file from the

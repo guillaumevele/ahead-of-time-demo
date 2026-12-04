@@ -22,7 +22,7 @@
     </nav>
   </header>
 
-  <p id="decision"><strong id="chiffre"></strong><span id="precision"><b></b><span></span></span></p>
+  <p id="decision"><strong id="chiffre"></strong><span id="precision"><s id="ancien" hidden></s><b></b><span></span></span></p>
 
   <p id="borne" aria-hidden="true" hidden></p>
   <div id="haut" class="compte"><b></b><span></span></div>
@@ -38,7 +38,8 @@
       <p id="phrase1"></p>
       <p id="phrase2"></p>
       <p id="phrase3"></p>
-      <button type="button" id="retour">Revenir à la proposition</button>
+      <button type="button" class="lien" id="savoir">L'équipe sait autre chose ?</button>
+      <button type="button" class="lien" id="retour">Revenir à la proposition</button>
     </div>
     <div id="gestes">
       <button type="button" class="capsule" id="non">Refuser</button>
@@ -49,7 +50,20 @@
   </footer>
 </main>
 
-<dialog id="feuille" aria-labelledby="titre">
+<dialog class="feuille" id="mot" aria-labelledby="titre-mot">
+  <form id="ecrire" novalidate>
+    <h2 id="titre-mot">Que sait l'équipe ?</h2>
+    <p>Colle un message. L'agent cherche ce qu'il change, et la mesure vient des jours comparables.</p>
+    <textarea id="message" name="text" rows="4" maxlength="2000" aria-label="Message de l'équipe" placeholder="Demain c'est férié."></textarea>
+    <p class="erreur" id="rien" role="alert"></p>
+    <div class="envoi">
+      <button type="button" class="capsule" id="fermer">Annuler</button>
+      <button type="submit" class="capsule plein" id="lire">Recalculer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="feuille" id="feuille" aria-labelledby="titre">
   <form id="cle" novalidate>
     <h2 id="titre"></h2>
     <p>Entre les 6 chiffres affichés dans ton terminal. L'agent ne peut pas valider à ta place.</p>

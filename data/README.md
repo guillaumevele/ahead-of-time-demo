@@ -22,3 +22,10 @@ de la Voirie et des Déplacements.
 - columns kept: `date` (UTC, hourly) and `sum_counts` (bikes counted in the hour);
 - range: 2026-09-01 00:00 UTC to 2026-11-18 22:00 UTC, 1822 rows (74 hours absent from the source);
 - downloaded on 2026-11-19 with `scripts/fetch_data.sh`.
+
+`paris_bike_sebastopol_sn_year.csv` is the same counter over the 13 months the source keeps
+(2025-11-04 to 2026-12-03, 9355 rows, same licence), downloaded on 2026-12-04. It is used by
+`aot/note.py` only, never by the preregistered backtest.
+
+`events.csv` lists the French public holidays of 2025 and 2026 (date, kind, label), from
+https://calendrier.api.gouv.fr/jours-feries/, under the Licence Ouverte v2.0 (Etalab).

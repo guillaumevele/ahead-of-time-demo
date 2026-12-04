@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import agent, approval, sources, tracing
 from . import decision as generic
-from .store import DEFAULT_DB_PATH, SERIES, Store, regular_series
+from .store import DEFAULT_DB_PATH, MORE_SERIES, SERIES, Store, regular_series
 
 
 class _Log:
@@ -30,11 +30,15 @@ def _propose(args) -> int:
         if args.bundle:  # written by the MCP server: the points, never the agent's SQL
             bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
             spec, y = bundle["spec"], regular_series(bundle["points"]["time"], bundle["points"]["value"])
-        elif args.spec:
-            spec = generic.load_spec(args.spec)
+        elif args.spec or args.note:
+            if args.note:  # the same decision again, with what the team knows (the message comes on stdin)
+                with Store.brief() as store:
+                    spec = generic.validate_spec((store.proposal(args.note) or {}).get("spec", {}))
+            else:
+                spec = generic.load_spec(args.spec)
             data = Store()  # in memory: reading the series needs no lock on the persistent database
             try:
-                for name in SERIES:
+                for name in SERIES | MORE_SERIES:
                     data.load_series(name)
                 sources.load(data)
                 y = generic.series(data, spec["series_sql"])
@@ -47,9 +51,13 @@ def _propose(args) -> int:
                 result = agent.propose(store, tracing.from_env(), allow_untraced=args.allow_untraced)
             finally:
                 store.close()
-        if args.bundle or args.spec:
-            result = generic.propose(_Log(), spec, tracing.from_env(), allow_untraced=args.allow_untraced, y=y)
+        if args.bundle or args.spec or args.note:
+            result = generic.propose(_Log(), spec, tracing.from_env(), allow_untraced=args.allow_untraced, y=y,
+                                     note=sys.stdin.read().strip() if args.note else "", replaces=args.note or "")
     except (ValueError, tracing.UntracedRunError) as err:
+        if type(err).__name__ == "Unchanged":
+            print(json.dumps({"status": "unchanged", "reason": str(err)}, ensure_ascii=False))
+            return 0
         print(f"refused: {err}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2))
@@ -85,6 +93,7 @@ def main() -> int:
     p.add_argument("--allow-untraced", action="store_true", help="run even if Langfuse is not configured")
     p.add_argument("--spec", help="a decision spec (TOML or JSON, see aot/decision.py and specs/); "
                    "without it, the original flexible-load agent runs")
+    p.add_argument("--note", metavar="ID", help="propose ID again with a message from the team, read on stdin")
     p.add_argument("--bundle", help="JSON with a spec and the series points, written by the MCP server")
     r = sub.add_parser("review", help="human decision on a proposal (interactive terminal only)")
     r.add_argument("id")

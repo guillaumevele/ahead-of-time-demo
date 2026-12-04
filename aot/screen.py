@@ -19,7 +19,9 @@ from __future__ import annotations
 import hmac
 import json
 import mimetypes
+import os
 import secrets
+import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,7 +29,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import approval
-from .store import DEFAULT_DB_PATH, Store
+from .store import DEFAULT_DB_PATH, ROOT, Store
 
 WEB = Path(__file__).resolve().parent / "web"
 MAX_BODY = 8_000
@@ -84,7 +86,32 @@ def proposals(db: Path | str) -> list[dict]:
                                           "reason": payload.get("reason", "")}
             if row.event == "executed_dry_run":
                 out[row.id]["result"] = payload.get("message", "")
-    return sorted(out.values(), key=lambda p: p["proposed_at"], reverse=True)
+    # A proposal made again with what the team knows takes the place of the first one, until a person decides.
+    old = {p.get("context", {}).get("replaces") for p in out.values()}
+    kept = [p for p in out.values() if p["id"] not in old or p["status"] != "proposed"]
+    return sorted(kept, key=lambda p: p["proposed_at"], reverse=True)
+
+
+def keys_for_agent() -> dict:
+    """The agent's keys, for the process that proposes: from the environment, else the usual files of this machine."""
+    env = dict(os.environ)
+    for var, default in (("AOT_ENV_FILE", "~/.vibe/.env"), ("AOT_LANGFUSE_FILE", "~/.config/langfuse/credentials.env")):
+        path = Path(env.get(var, default)).expanduser()
+        for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+            k, sep, v = line.strip().removeprefix("export ").partition("=")
+            if sep and k.strip() in ("MISTRAL_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_HOST"):
+                env.setdefault(k.strip(), v.strip().strip("'\""))
+    return env
+
+
+def propose_again(action_id: str, text: str) -> dict:
+    """The agent proposes the same decision with the team's message. In its own process, and only a proposal."""
+    r = subprocess.run([sys.executable, "-m", "aot", "propose", "--note", action_id], input=text, cwd=ROOT, text=True,
+                       capture_output=True, timeout=240, env=keys_for_agent() | {"HF_HUB_OFFLINE": "1"})
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr.strip().splitlines() or ["the proposal failed"])[-1][:300])
+    out, _ = json.JSONDecoder().raw_decode(r.stdout)
+    return {k: out[k] for k in ("id", "status", "reason") if k in out}
 
 
 def decide(db: Path | str, body: dict, receipts: Path | None = None) -> dict:
@@ -146,7 +173,7 @@ class _Handler(BaseHTTPRequestHandler):
         if origin not in self.server.hosts or self.headers.get("Content-Type") != "application/json":
             return self._json(403, {"error": "a decision must come from the page itself"})
         length = int(self.headers.get("Content-Length") or 0)
-        if self.path != "/api/decide" or not 0 < length <= MAX_BODY:
+        if self.path not in ("/api/decide", "/api/note") or not 0 < length <= MAX_BODY:
             return self._json(404, {"error": "not found"})
         try:
             body = json.loads(self.rfile.read(length))
@@ -154,6 +181,8 @@ class _Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self._json(400, {"error": "not a JSON object"})
+        if self.path == "/api/note":
+            return self._note(str(body.get("id", "")), str(body.get("text", "")).strip())
         if not str(body.get("operator", "")).strip():
             return self._json(400, {"error": "a name is required", "field": "operator"})
         if not self.server.code.use(body.get("code", "")):
@@ -163,6 +192,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, decide(self.server.db, body, self.server.receipts))
         except approval.ApprovalError as err:
             self._json(409, {"error": str(err).splitlines()[0][:300]})
+
+
+    def _note(self, action_id: str, text: str) -> None:
+        if not (action_id.isalnum() and 0 < len(text) <= 2000):
+            return self._json(400, {"error": "a message is required"})
+        if not self.server.reading.acquire(blocking=False):
+            return self._json(409, {"error": "already reading a message"})
+        try:
+            self._json(200, self.server.propose_again(action_id, text))
+        except (RuntimeError, subprocess.TimeoutExpired, ValueError) as err:
+            self._json(502, {"error": str(err).splitlines()[0][:300]})
+        finally:
+            self.server.reading.release()
 
 
 class Screen(ThreadingHTTPServer):
@@ -175,6 +217,7 @@ class Screen(ThreadingHTTPServer):
         self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         self.url = f"http://127.0.0.1:{port}/"
         self.db, self.receipts, self.code = db, receipts, OneTimeCode(announce)
+        self.reading, self.propose_again = threading.Lock(), propose_again
 
 
 def main(port: int) -> int:

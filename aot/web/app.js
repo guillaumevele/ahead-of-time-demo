@@ -305,7 +305,7 @@ function play(steps) {
 /* ---------- text around the field ---------- */
 
 const text = (id, s) => { $(id).textContent = s; };
-const precise = (a, b) => { const el = $("precision"); el.firstElementChild.textContent = a; el.lastElementChild.textContent = b; };
+const precise = (a, b) => { const el = $("precision"); el.children[1].textContent = a; el.children[2].textContent = b; };
 const counter = (id, n, s) => { const el = $(id); el.firstElementChild.textContent = n === "" ? "" : num(n); el.lastElementChild.textContent = s; };
 
 function words() {
@@ -334,7 +334,7 @@ function words() {
     if (here) {
       const ref = p.reference.value, same = Math.abs(p.value - ref) < Math.max(1, ref * 0.005);
       text("phrase1", `Neuf fois sur dix, il en faudra entre ${num(at(sorted, 0.05))} et ${num(at(sorted, 0.95))}.`);
-      text("phrase2", (same ? "La règle simple donne le même chiffre." : `La règle simple donne ${num(ref)}.`) + (cu === co ? "" : cu > co ? ` En manquer coûte ${num(cu / co)} fois plus qu'en avoir trop.` : ` En avoir trop coûte ${num(co / cu)} fois plus qu'en manquer.`));
+      if (p.context) known(p); else text("phrase2", (same ? "La règle simple donne le même chiffre." : `La règle simple donne ${num(ref)}.`) + (cu === co ? "" : cu > co ? ` En manquer coûte ${num(cu / co)} fois plus qu'en avoir trop.` : ` En avoir trop coûte ${num(co / cu)} fois plus qu'en manquer.`));
     } else {
       const more = Math.round((cost(limit) / cost(m.value) - 1) * 100);
       text("phrase1", `Et avec ${num(limit)} ? Se tromper coûterait ${more > 0 ? `${more} % de plus` : more < 0 ? `${-more} % de moins` : "autant"}, en moyenne.`);
@@ -352,6 +352,13 @@ function words() {
     text("phrase2", `La vraie limite reste ${num(m.value)} ${u}. Accepter porte toujours sur la proposition de l'agent.`);
   }
   return ["Limite à essayer", `${num(limit)} ${u}`];
+}
+
+/* What the team knew, the words that say it, and what such days did before. */
+function known(p) {
+  const { quote, past, factor } = p.context, gap = Math.round((factor - 1) * 100), mark = document.createElement("mark");
+  mark.textContent = quote;
+  $("phrase2").replaceChildren(mark, ` ${past.length} jours comparables : ${Math.abs(gap)} % de ${gap < 0 ? "moins" : "plus"} que prévu.`);
 }
 
 /* The decision is as large as its place allows. */
@@ -386,7 +393,7 @@ function show(p, enter = false) {
     counter("haut", "", ""); counter("bas", "", ""); $("temps").replaceChildren();
     text("phrase1", "La prochaine proposition apparaîtra ici toute seule."); text("phrase2", ""); text("phrase3", "");
     text("rang", state.list.length ? `${state.list.length} décision${state.list.length > 1 ? "s" : ""} prise${state.list.length > 1 ? "s" : ""}` : "");
-    $("limite").disabled = true; fit(); G = null; layout(); draw(); return;
+    $("ancien").hidden = true; $("limite").disabled = true; fit(); G = null; layout(); draw(); return;
   }
   const m = (state.model = build(p)), d = m.d;
   state.limit = state.at = m.value; state.spring = null;
@@ -401,6 +408,12 @@ function show(p, enter = false) {
     text("chiffre", p.act ? "Agir" : "Ne pas agir"); precise(clean(p.action_text || ""), d.span);
   } else {
     text("chiffre", num(p.value)); precise(m.unit, d.span);
+  }
+  body.classList.toggle("su", !!p.context);
+  const before = p.context?.before?.value;
+  $("ancien").hidden = before === undefined;
+  if (before !== undefined) {
+    $("ancien").textContent = num(before); $("ancien").setAttribute("aria-label", `${num(before)} avant le message`);
   }
   const r = $("limite"); r.disabled = !!state.verdict; r.min = m.min; r.max = m.max; r.step = m.step; r.value = m.value;
   ticks(m); refresh(); if (state.verdict) ending(p, m);
@@ -436,7 +449,8 @@ function ending(p, m) {
 
 /* ---------- touching the limit ---------- */
 
-const free = () => state.model && !state.verdict && !$("feuille").open;
+const sheet = () => $("feuille").open || $("mot").open;
+const free = () => state.model && !state.verdict && !sheet();
 const within = (m, v) => Math.min(m.max, Math.max(m.min, v));
 
 /* The value a position stands for; it settles on the proposal when it comes close. */
@@ -558,6 +572,25 @@ $("cle").addEventListener("submit", async (e) => {
   finally { send.disabled = state.locked; }
 });
 
+/* ---------- what the team knows ---------- */
+
+$("savoir").addEventListener("click", () => { text("rien", ""); $("mot").showModal(); $("message").focus(); });
+$("fermer").addEventListener("click", () => $("mot").close());
+$("ecrire").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const words = $("message").value.trim(), send = $("lire");
+  if (!words) return text("rien", "Colle d'abord un message.");
+  send.disabled = true; text("lire", "Je lis"); text("rien", ""); $("ecrire").classList.add("lit");
+  try {
+    const r = await fetch("/api/note", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: state.id, text: words }) });
+    const data = await r.json();
+    if (data.status !== "proposed") return text("rien", data.reason || "L'agent n'a pas pu répondre. La proposition n'a pas changé.");
+    await load(); state.list.forEach((p) => state.seen.add(p.id));
+    $("message").value = ""; $("mot").close(); show(state.list.find((p) => p.id === data.id), true);
+  } catch { text("rien", "L'écran ne répond plus. Est-il toujours lancé dans le terminal ?"); }
+  finally { send.disabled = false; text("lire", "Recalculer"); $("ecrire").classList.remove("lit"); }
+});
+
 /* ---------- proposals, live ---------- */
 
 async function load() {
@@ -573,9 +606,9 @@ async function poll() {
       const fresh = state.list.filter((p) => p.status === "proposed" && !state.seen.has(p.id));
       state.list.forEach((p) => state.seen.add(p.id));
       const p = current();
-      if (fresh.length && (!p || (p.status !== "proposed" && !$("feuille").open))) show(fresh[0], true);
+      if (fresh.length && (!p || (p.status !== "proposed" && !sheet()))) show(fresh[0], true);
       else if (fresh.length) $("arrivee").hidden = false;
-      else if (p && !state.verdict && p.status !== "proposed" && !$("feuille").open) show(p); // decided elsewhere
+      else if (p && !state.verdict && p.status !== "proposed" && !sheet()) show(p); // decided elsewhere
       if (state.list.length > 1) $("pages").hidden = false;
       if (p) text("rang", `${state.list.indexOf(current()) + 1} sur ${state.list.length}`);
     }

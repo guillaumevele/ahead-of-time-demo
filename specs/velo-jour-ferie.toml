@@ -1,0 +1,13 @@
+# Exemple « ce que l'équipe sait » : la prévision du vendredi 1er mai 2026, faite la veille au soir.
+# Les données s'arrêtent la veille : le compteur du 1er mai n'est pas lu. Colle ensuite dans l'écran
+# de décision un message comme « Demain c'est le 1er mai, c'est férié. »
+name = "velo-jour-ferie"
+question = "Combien de passages de vélos prévoir sur les 24 prochaines heures au compteur Sébastopol ?"
+series_sql = "SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE series = 'paris_bike_year' AND ts < '2026-04-30 22:00:00' GROUP BY t ORDER BY t"
+horizon = 24
+unit = "passages"
+kind = "quantity"
+cost_under = 3
+cost_over = 1
+aggregate = "sum"
+action = "prévoir un dispositif pour {value} passages"

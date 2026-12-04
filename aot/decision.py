@@ -285,9 +285,10 @@ def default_llm(messages: list[dict]) -> str:
 
 
 def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, allow_untraced: bool = False,
-            y: pd.Series | None = None) -> dict:
+            y: pd.Series | None = None, note: str = "", replaces: str = "") -> dict:
     """One agent run for any decision. Writes a proposal; never executes it. `y` is the series when the
-    caller already read it (the MCP server does); otherwise the spec's SQL runs on this store."""
+    caller already read it (the MCP server does); otherwise the spec's SQL runs on this store. `note` is a
+    message from the team that may correct the forecast (aot/note.py); note.Unchanged is raised if it does not."""
     spec = validate_spec(dict(spec))
     require(tracer, allow_untraced)
     llm = llm or default_llm
@@ -301,9 +302,25 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             fc = F.timestral_forecast(y.to_numpy(), spec["horizon"])
             table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
             obs.update(output=table.to_dict("records"))
+        context, told = None, ""
+        if note:
+            from . import note as N
+
+            with tracer.observe("tool", "team.note", input={"note": note}) as obs:
+                before = reference(spec, table)
+                try:
+                    fc, context = N.apply(note, y, fc, llm)
+                except N.Unchanged as why:
+                    obs.update(output={"unchanged": str(why)})
+                    raise
+                table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
+                context |= {"before": before, "replaces": replaces}
+                obs.update(output=context)
+            told = (f"\n\nThe team reported: \"{context['quote']}\" ({context['kind']}, {context['date']}). The forecast below already "
+                    f"includes its measured effect (x{context['factor']} over {len(context['past'])} comparable days): do not apply it again.")
         messages = [
             {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": _brief(spec) + "\n\nForecast:\n" + table.to_csv(index=False)},
+            {"role": "user", "content": _brief(spec) + told + "\n\nForecast:\n" + table.to_csv(index=False)},
         ]
         with tracer.observe("generation", "mistral.chat", input=messages) as gen:
             try:
@@ -321,6 +338,8 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
         else:
             proposal |= {"llm_model": os.environ.get("MISTRAL_MODEL", "mistral-large-4"), "action": spec["name"], "kind": spec["kind"], "spec": spec,
                          "forecast_model": F.MODEL_ID, "trace_id": trace_id, "chart": chart(y, fc)}
+            if context:
+                proposal["context"] = context
             store.log_event(action_id, "proposed", "agent:mistral", proposal)
             result = {"id": action_id, "status": "proposed", **{k: v for k, v in proposal.items() if k not in ("spec", "chart")}}
         root.update(output=result)
