@@ -207,6 +207,8 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 #code:focus ~ i.ici { box-shadow: 0 0 0 4px var(--accent); }
 #cases.non { animation: non .42s; }
 @keyframes non { 20%, 60% { transform: translateX(-11px); } 40%, 80% { transform: translateX(11px); } }
+#feuille.visage :is(#consigne, #cases, label:has(#nom)) { display: none; }
+#visage { display: flex; align-items: center; gap: .6em; font-weight: 600; } #visage input { width: 1.35em; height: 1.35em; accent-color: #2338d9; flex: none; }
 #erreur { font-weight: 700; color: #b3261e; }
 #erreur:empty { display: none; }
 #envoi { display: grid; grid-template-columns: 1fr 1fr; gap: .7em; margin-top: .2em; }

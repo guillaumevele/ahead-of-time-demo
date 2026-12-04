@@ -8,7 +8,7 @@ if (document.documentElement.lang === "en") {
   const n = "([\\d ,.]+)";
   const SAID = [
     ["Décider", "Decide"], ["Mémo", "Memory"], ["Ajouter des données", "Add data"], ["Style graphique", "Graphic style"], ["Style sobre", "Plain style"], ["Dépose ton fichier ici", "Drop your file here"],
-    ["Refuser", "Refuse"], ["Accepter", "Accept"], ["L'agent ne peut pas valider à ta place\\.", "The agent cannot decide for you."], ["Décision suivante", "Next decision"],
+    ["Refuser", "Refuse"], ["Accepter", "Accept"], ["La prochaine fois, accepter avec Face ID ou Touch ID", "Next time, accept with Face ID or Touch ID"], ["L'agent ne peut pas valider à ta place\\.", "The agent cannot decide for you."], ["Décision suivante", "Next decision"],
     ["Revenir à la proposition", "Back to the proposal"], ["Envoyer", "Send"], ["Annuler", "Cancel"], ["Ton nom ?", "Your name "], ["Pourquoi \\?", "Why?"], ["J'enregistre", "Saving"],
     ["Entre les 6 chiffres affichés dans ton terminal\\. L'agent ne peut pas valider à ta place\\.", "Type the 6 digits shown in your terminal. The agent cannot decide for you."],
     ["(Refuser|Accepter) (.+)", (_, a, b) => `${a === "Refuser" ? "Refuse" : "Accept"} ${b}`],

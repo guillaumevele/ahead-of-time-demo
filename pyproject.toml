@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "chdb>=4.5.1",
+    "cryptography>=45",
     "langfuse>=5.2.0",
     "mcp>=2.3.0",
     "mistralai>=3.8.0",

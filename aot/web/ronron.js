@@ -45,8 +45,10 @@ const Ronron = (() => {
     const put = (rows, y0) => rows.forEach((row, y) => [...row].forEach((q, x) => square(x, y0 + y, q)));
     const top = TALL - 11 - at.jump, head = top + at.head + at.squash;
     for (const [x, y] of TAILS[at.tail]) square(x, top + y, "d");
-    put(at.squash ? [BODY[0], ...BODY.slice(2)] : BODY, top + 5 + at.squash);
+    const trunk = BODY.slice(1 + at.squash).map((row) => row.replace("y", "o"));
+    put(trunk, top + 6 + at.squash);
     put(HEAD, head);
+    put([BODY[0], ".....y....."], head + 5); // the collar and its bell follow the head
     const x = 5 + at.x, y = head + 3 + at.y, face = { k: FUR.k };
     if (at.eyes) { square(x - 1, y, "k", face); square(x + 1, y, "k", face); } else { // shut: two thin lines
       g.fillStyle = FUR.k;
