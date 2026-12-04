@@ -245,6 +245,18 @@ Saying yes or no takes the 6-digit code, which is only printed in that terminal 
 every decision. A yes runs the same dry run as `aot execute`, with the same receipt. Five wrong codes lock the
 screen until it is restarted.
 
+The field at the bottom talks to the agent, which can answer or propose, never approve:
+
+- a question about the decision ("why 8,850?"): the reply may only use figures computed by code. A figure
+  from nowhere is refused;
+- another decision ("when should I run a 4-hour machine?"): a new proposal, on any loaded series;
+- what the team knows ("tomorrow is a public holiday"): see the next section.
+
+The Mémo tab tells how each decision was made (forecast, team's message, comparable days, the person's
+answer) and what happened next, once the person has answered. The agent writes three lessons from it.
+Two styles, one button: a plain one by default, and a graphic one. Ronron, the cat, is a nod to
+Mistral's cat, drawn for this project.
+
 Each future keeps the same level of luck from start to end, the assumption behind the reference
 rule, and is clamped at the outermost forecast levels (the small spikes at both ends of the pile).
 Proposals made before charts were stored are not listed. The page has no dependency and loads
@@ -252,7 +264,7 @@ nothing from the network.
 
 ## What the team knows and the numbers do not
 
-A forecast only knows the past of its own series. On the decision screen, a person can paste a
+A forecast only knows the past of its own series. On the decision screen, a person can write a
 message ("tomorrow is a public holiday") and the agent proposes again:
 
 - Mistral only says which known kind of event the message announces, on which day, and quotes it.
@@ -265,7 +277,7 @@ Past events are in `data/events.csv`. The corrected proposal replaces the first 
 and still needs a person's yes.
 
 ```bash
-uv run python -m aot propose --spec specs/velo-jour-ferie.toml   # then paste a message on the screen
+uv run python -m aot propose --spec specs/velo-jour-ferie.toml   # then write a message on the screen
 uv run python -m aot.note                                        # replays every public holiday
 ```
 

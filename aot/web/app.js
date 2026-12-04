@@ -35,7 +35,7 @@ function dates(p) {
 }
 
 const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const clean = (s) => s.replace(/\s+(de|du)\s+\d{4}-\d\d-\d\dT\S+\s+(à|au)\s+\d{4}-\d\d-\d\dT\S+/g, "").trim();
+const clean = (s) => s.replace(/\s+(de|du|entre|from)\s+\d{4}-\d\d-\d\dT\S+\s+(à|au|et|to)\s+\d{4}-\d\d-\d\dT\S+/g, "").replace(/\s*\d{4}-\d\d-\d\dT\S+/g, "").trim();
 
 /* "les 7 prochains jours" is only true while they are still to come. */
 function question(p, d) {
@@ -183,8 +183,8 @@ const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - (1 - t) ** 4);
 const SHADES = 32;
 const ramp = (from, to) => Array.from({ length: SHADES }, (_, k) =>
   `rgb(${from.map((c, j) => Math.round(c + ((to[j] - c) * k) / (SHADES - 1))).join(" ")})`);
-const HOLDS = ramp([255, 255, 255], [122, 142, 255]), FAILS = ramp([255, 154, 46], [255, 201, 120]);
-const CELL = 5; // one square of the futures, in pixels
+const rgb = (name) => css(name).match(/\w\w/g).map((h) => parseInt(h, 16));
+let HOLDS, FAILS;
 const low = document.createElement("canvas"), soft = low.getContext("2d");
 
 let queued = false;
@@ -194,35 +194,38 @@ function draw() {
   if (!canvas.clientWidth) return; // the memory is open
   if (!G) layout();
   tag();
-  const { W, Hc, line } = G, m = state.model, ink = "#0c1440";
+  const { W, Hc, line } = G, m = state.model, ink = css("--ligne");
   ctx.clearRect(0, 0, W, Hc);
+  const plain = body.dataset.style === "sobre", CELL = plain ? 1 / Math.min(devicePixelRatio || 1, 2) : 5; // one square of the futures
+  const accent = css("--accent"), holds = css("--suffit"), fails = css("--manque");
+  HOLDS = ramp(rgb("--suffit"), rgb("--suffit-loin")); FAILS = ramp(rgb("--manque"), rgb("--manque-loin"));
   const a = state.anim || { grow: 1, fall: 1, out: 0 };
   ctx.lineCap = "butt";
-  const horizon = () => { ctx.fillStyle = ink; ctx.fillRect(0, line - 2.5, W, 5); };
+  const horizon = () => { ctx.fillStyle = ink; const t = body.dataset.style === "sobre" ? 2 : 5; ctx.fillRect(0, line - t / 2, W, t); };
   if (!m) { horizon(); return; }
 
   const slot = m.mode === "slot", limit = slot ? state.limit : state.at, done = state.verdict, one = done === "fait" ? chosen(m.p.id) : -1;
   const reach = slot ? N / 2 : Math.max(...[m.end[0], m.end[N - 1]].map((e) => Math.abs(e - limit))) || 1;
   const shade = (i) => {
-    if (done === "refus") return "#8f9bff";
+    if (done === "refus") return css("--eteint");
     const far = slot ? Math.abs(i - N / 2) : Math.abs(m.end[i] - limit);
     return (beyond(m, i, limit) && !slot ? FAILS : HOLDS)[Math.min(SHADES - 1, Math.floor((far / reach) * SHADES))];
   };
 
-  if (slot) { ctx.fillStyle = "rgb(255 154 46 / .34)"; ctx.fillRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line); }
+  if (slot) { ctx.fillStyle = css("--creneau"); ctx.fillRect((state.at / m.H) * G.x1, line, (m.len / m.H) * G.x1, G.floor - line); }
   low.width = Math.ceil(W / CELL); low.height = Math.ceil(Hc / CELL);
   soft.setTransform(1 / CELL, 0, 0, 1 / CELL, 0, 0);
   if (a.grow < 1) { soft.beginPath(); soft.rect(0, 0, G.x1 * ease(a.grow), Hc); soft.clip(); }
-  soft.lineWidth = CELL * 0.55;
+  soft.lineWidth = plain ? 0.95 : CELL * 0.55;
   for (let i = 0; i < N; i++) {
     if (i === one) continue;
     const off = a.out ? gone(i, one, a.out) : 0;
     if (off >= 1) continue;
-    soft.strokeStyle = shade(i); soft.globalAlpha = (done === "refus" ? 0.1 : slot ? 0.3 : 1) * (1 - off);
+    soft.strokeStyle = shade(i); soft.globalAlpha = (done === "refus" ? 0.1 : slot ? 0.3 : plain ? 0.55 : 1) * (1 - off);
     soft.stroke(G.paths[i]);
   }
   if (one >= 0) { // the only future left, lit
-    soft.globalAlpha = 1; soft.strokeStyle = beyond(m, one, m.value) && !slot ? "#ff9a2e" : "#fff"; soft.lineWidth = CELL * 2 * a.out; soft.stroke(G.paths[one]);
+    soft.globalAlpha = 1; soft.strokeStyle = beyond(m, one, m.value) && !slot ? fails : holds; soft.lineWidth = (plain ? 5 : CELL * 2) * a.out; soft.stroke(G.paths[one]);
   }
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(low, 0, 0, low.width * CELL, low.height * CELL);
@@ -234,7 +237,7 @@ function draw() {
     const t = ease(a.fall * 1.7 - (((i * 377) % N) / N) * 0.7);
     if (t <= 0) continue;
     const [x0, y0] = G.from[i], [x1, y1] = G.land[i];
-    ctx.fillStyle = slot && beyond(m, i, limit) && !done ? "#8f9bff" : shade(i); ctx.globalAlpha = (done === "refus" ? 0.3 : 1) * (1 - off);
+    ctx.fillStyle = slot && beyond(m, i, limit) && !done ? css("--eteint") : shade(i); ctx.globalAlpha = (done === "refus" ? 0.3 : 1) * (1 - off);
     ctx.fillRect(Math.round(x0 + (x1 - x0) * t - side / 2), Math.round(y0 + (y1 - y0) * t * (slot ? t : 1) - side / 2), side, side);
   }
   ctx.globalAlpha = 1;
@@ -242,21 +245,21 @@ function draw() {
 
   if (one >= 0) { // the only future left, lit
     const [x, y] = G.from[one], k = 22 * a.out;
-    ctx.fillStyle = beyond(m, one, m.value) && !slot ? "#ff9a2e" : "#fff"; ctx.fillRect(x - k / 2, y - k / 2, k, k);
+    ctx.fillStyle = beyond(m, one, m.value) && !slot ? fails : holds; ctx.fillRect(x - k / 2, y - k / 2, k, k);
   }
   if (done) return;
 
   if (!slot && Math.abs(state.at - m.value) > m.step / 2) {
-    const y = G.y(state.at); ctx.strokeStyle = "#ff9a2e"; ctx.lineWidth = 5;
+    const y = G.y(state.at); ctx.strokeStyle = accent; ctx.lineWidth = plain ? 3.5 : 5;
     if (m.mode === "pace") ctx.stroke(smooth(G.lever(state.at)));
     ctx.beginPath(); ctx.moveTo(m.mode === "pace" ? G.x1 : 0, y); ctx.lineTo(W, y); ctx.stroke();
   }
   const [x, y] = grip(m), k = Math.max(1, Hc / 900), size = (state.held ? 25 : 22) * k; // the knob of a slider: white, lifted by its shadow
   if (a.grow < 1) return;
-  const block = (r, color) => { ctx.fillStyle = color; ctx.fillRect(x - r, y - r + 5, 2 * r, 2 * r - 10); ctx.fillRect(x - r + 5, y - r, 2 * r - 10, 2 * r); };
-  if (document.activeElement === $("limite")) block(size + 6, "#fff");
-  block(size, "#ff9a2e");
-  ctx.strokeStyle = "#0c1440"; ctx.lineWidth = 4; ctx.beginPath();
+  const block = (r, color) => { ctx.fillStyle = color; if (plain) { ctx.beginPath(); ctx.roundRect(x - r, y - r, 2 * r, 2 * r, r * 0.42); ctx.fill(); return; } ctx.fillRect(x - r, y - r + 5, 2 * r, 2 * r - 10); ctx.fillRect(x - r + 5, y - r, 2 * r - 10, 2 * r); };
+  if (document.activeElement === $("limite")) block(size + 6, css("--ligne"));
+  block(size, accent);
+  ctx.strokeStyle = css("--sur-accent"); ctx.lineWidth = 4; ctx.beginPath();
   for (const s of [-1, 1]) for (const [n, [u, v]] of [[-5 * k, 5 * k], [0, 10 * k], [5 * k, 5 * k]].entries())
     ctx[n ? "lineTo" : "moveTo"](...(slot ? [x + s * v, y + u] : [x + u, y + s * v]));
   ctx.stroke();
@@ -272,7 +275,7 @@ function tag() {
   if (m && el.className) { // what happens in the future that is left
     const i = chosen(m.p.id), slot = m.mode === "slot", y = G.from[i][1] + (slot ? 56 : 0), x = G.x1;
     el.hidden = false; el.textContent = num(m.mode === "slot" ? m.mean(m.futures[i], m.value) : m.end[i]);
-    el.style.color = beyond(m, i, m.value) && m.mode !== "slot" ? "#ff9a2e" : "#fff";
+    el.style.color = beyond(m, i, m.value) && m.mode !== "slot" ? css("--manque") : css("--suffit");
     const room = G.W - el.offsetWidth - 20;
     if (slot) { el.style.left = `${Math.max(10, G.from[i][0] - el.offsetWidth / 2)}px`; el.style.top = `${y}px`; return; }
     el.style.left = `${Math.min(x + 32, room)}px`; el.style.top = `${x + 32 > room ? y + 48 : y}px`;
@@ -552,7 +555,8 @@ $("cle").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!$("nom").value.trim()) return wrong("Il faut un nom : c'est toi qui décides.", "operator");
   if ($("code").value.length < 6) return wrong("Il manque des chiffres.", "code");
-  const send = $("envoyer"), id = state.id; send.disabled = true; text("erreur", "");
+  const send = $("envoyer"), id = state.id, label = send.textContent;
+  send.disabled = true; send.textContent = "J'enregistre"; text("erreur", "");
   try {
     const r = await fetch("/api/decide", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, verdict: asked, operator: $("nom").value, code: $("code").value, reason: asked === "reject" ? $("raison").value : "" }) });
@@ -566,11 +570,11 @@ $("cle").addEventListener("submit", async (e) => {
     $("raison").value = ""; $("feuille").close();
     await load();
     body.classList.add("bascule"); show(state.list.find((q) => q.id === id));
-    if (asked === "approve") play({ out: [200, 2600] });
+    if (asked === "approve") { play({ out: [200, 2600] }); Ronron.happy(); }
     setTimeout(() => { body.classList.remove("bascule"); paint(); }, 3400);
     if (!$("suite").hidden) $("suite").focus({ focusVisible: false });
   } catch { wrong("L'écran ne répond plus. Est-il toujours lancé dans le terminal ?"); }
-  finally { send.disabled = state.locked; }
+  finally { send.disabled = state.locked; send.textContent = label; }
 });
 
 /* ---------- proposals, live ---------- */

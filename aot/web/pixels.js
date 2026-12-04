@@ -23,7 +23,7 @@ const ROWS = 9;
 function squares(el, s) {
   el.dataset.text = s;
   const marks = [...s.replace(/[  ]/g, " ")].map((c) => GLYPHS[c]?.split(" "));
-  if (s === "" || !s.match(/\d/) || marks.some((m) => !m)) { el.textContent = s; el.dataset.cols = ""; return; }
+  if (document.body.dataset.style === "sobre" || s === "" || !s.match(/\d/) || marks.some((m) => !m)) { el.textContent = s; el.dataset.cols = ""; return; }
   let x = 0, d = "";
   for (const m of marks) {
     m.forEach((row, y) => { for (const run of row.matchAll(/#+/g)) d += `M${x + run.index} ${y}h${run[0].length}v1h-${run[0].length}z`; });

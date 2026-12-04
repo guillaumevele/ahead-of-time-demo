@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Décider avant l'heure</title>
-<meta name="theme-color" content="#1a2fe0">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script src="pixels.js" defer></script>
 <script src="app.js" defer></script>
+<script src="ronron.js" defer></script>
 <script src="talk.js" defer></script>
 </head>
-<body data-state="attente" data-vue="decider">
+<body data-state="attente" data-vue="decider" data-style="sobre">
 <aside>
   <div id="onglets" role="tablist" aria-label="Parties de la page">
     <button type="button" role="tab" data-vue="decider" aria-selected="true">Décider</button>
     <button type="button" role="tab" data-vue="memo" aria-selected="false">Mémo</button>
   </div>
   <ul id="liste" aria-label="Décisions"></ul>
+  <button type="button" id="style">Style graphique</button>
 </aside>
 
 <div id="scene">
@@ -63,7 +64,7 @@
 </section>
 
 <form id="parler">
-  <canvas id="ronron" aria-hidden="true"></canvas>
+  <button type="button" id="chat" aria-label="Ronron"><canvas id="ronron"></canvas></button>
   <div id="bulle" aria-live="polite"><p id="demande"></p><p id="dit"></p></div>
   <div id="idees"></div>
   <div id="saisie">

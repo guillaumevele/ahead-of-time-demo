@@ -2,41 +2,18 @@
 /* The menu, the memory, and Ronron: one field to ask, to decide something new, or to say what the team knows.
    Loaded after app.js, whose functions it uses. */
 
-/* ---------- Ronron: a cat made of squares ---------- */
+/* ---------- two styles, one house ---------- */
 
-const CAT = [
-  "...oo........oo.........", "...oro......oro.........", "...orrooddoorro.........", "..ooooooddoooooo........", "..oooooooooooooo........",
-  "..ookkooooookkoo........", "..ookkooooookkoo........", "..oollllrrlllloo........", "..ooolllkklllooo........", "...oooollllooooo........",
-  "..bbbbbbbbbbbbbb......oo", ".oobbbbbbbbbbbboo.....oo", ".oooooobbbboooooo.....do", "ooddoooobboooooddo....oo", "oooooollllllooooooo...do",
-  "ooddolllllllloodddo..ooo", "oooollllllllllooooooooo.", "ooddllllllllllooddoooo..", "oooollllllllllooooooo...", ".ooolllooooolllooooo....", "..lllloo..oollll........",
-];
-const FUR = { o: "#ff9a2e", d: "#f2661a", l: "#ffd9a0", k: "#1d1d1f", b: "#ffffff", r: "#ff6b6b" };
-
-/* look: "open", "shut", "left" or "right"; tail: one square higher every other step. */
-function drawCat(look = "open", tail = 0) {
-  const c = $("ronron"), g = c.getContext("2d"), dpr = Math.min(devicePixelRatio || 1, 2), s = Math.floor(c.clientWidth / CAT[0].length);
-  if (!s) return;
-  c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  CAT.forEach((row, y) => [...row].forEach((k, x) => {
-    let color = k;
-    if ((y === 5 || y === 6) && x > 2 && x < 15) { // the eyes move, the rest of the face does not
-      const eye = CAT[y][x - (look === "right") + (look === "left")] === "k";
-      color = look === "shut" ? (y === 6 && CAT[6][x] === "k" ? "k" : "o") : eye ? "k" : "o";
-    }
-    if (!FUR[color]) return;
-    g.fillStyle = FUR[color];
-    g.fillRect(x * s, (y + 1 - (tail && x > 19 ? 1 : 0)) * s, s, s);
-  }));
+function dress(name) {
+  document.body.dataset.style = name;
+  text("style", name === "sobre" ? "Style graphique" : "Style sobre");
+  try { localStorage.setItem("style", name); } catch { /* private mode */ }
+  Ronron.draw();
+  if (state.id) show(current()); else if (state.list.length === 0) show(null);
 }
+$("style").addEventListener("click", () => dress(document.body.dataset.style === "sobre" ? "graphique" : "sobre"));
 
-let walk = null;
-function busy(on) {
-  clearInterval(walk); walk = null;
-  if (on && !still.matches) { let i = 0; walk = setInterval(() => { i++; drawCat(["left", "open", "right", "open"][i % 4], i % 2); }, 260); }
-  drawCat(on ? "right" : "open");
-  document.body.classList.toggle("cherche", on);
-}
-function blink() { if (!walk) { drawCat("shut"); setTimeout(() => { if (!walk) drawCat(); }, 160); } }
+function busy(on) { Ronron.work(on); document.body.classList.toggle("cherche", on); }
 
 /* ---------- the menu ---------- */
 
@@ -112,7 +89,7 @@ function ideas() {
 
 async function say(words) {
   words = words.trim();
-  if (!words || walk || $("envoi-phrase").disabled) return;
+  if (!words || Ronron.busy || $("envoi-phrase").disabled) return;
   const send = $("envoi-phrase");
   send.disabled = true; $("phrase").value = ""; grow(); $("idees").replaceChildren();
   parole(STEPS.think, words); busy(true);
@@ -155,7 +132,7 @@ function sheet(s) {
 
 async function remember() {
   const key = state.list.map((p) => p.id + p.status).join();
-  if (key === remembered || walk) return;
+  if (key === remembered || Ronron.busy) return;
   if (!remembered) $("lecons").replaceChildren(make("li", "attente", "Je relis nos décisions."));
   busy(true);
   try {
@@ -181,6 +158,6 @@ async function remember() {
 
 /* ---------- start ---------- */
 
-$("ronron").addEventListener("pointerenter", blink);
-new ResizeObserver(() => drawCat(walk ? "right" : "open")).observe($("ronron"));
+try { document.body.dataset.style = localStorage.getItem("style") || "sobre"; } catch { /* private mode */ }
+text("style", document.body.dataset.style === "sobre" ? "Style graphique" : "Style sobre");
 parole("Dis-moi ce que l'équipe sait, ou pose une question.");

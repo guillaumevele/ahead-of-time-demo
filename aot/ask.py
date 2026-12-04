@@ -22,7 +22,7 @@ import pandas as pd
 from . import decision as D
 from . import note as N
 from .sources import read_config
-from .store import ABOUT, Store, series_sql
+from .store import ABOUT, UNITS, Store, series_sql
 
 FAST = os.environ.get("AOT_FAST_MODEL", "mistral-medium-latest")
 MAX_TEXT = 2000
@@ -127,6 +127,8 @@ def _spec(a: dict, known: dict) -> dict:
         raise ValueError(f"je connais ces données : {', '.join(known)}")
     spec = {k: a[k] for k in ("horizon", "unit", "kind", "question", "action", "cost_under", "cost_over", "aggregate",
                               "duration", "objective", "threshold", "above", "level") if a.get(k) is not None}
+    if a["series"] in UNITS:
+        spec["unit"] = UNITS[a["series"]]
     return D.validate_spec(spec | {"name": f"{a['series']}-{a.get('kind')}".replace("_", "-"), "series_sql": a["series"]})
 
 
