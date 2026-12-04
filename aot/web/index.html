@@ -7,19 +7,23 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script src="app.js" defer></script>
+<script src="talk.js" defer></script>
 </head>
-<body data-state="attente">
+<body data-state="attente" data-vue="decider">
+<aside>
+  <div id="onglets" role="tablist" aria-label="Parties de la page">
+    <button type="button" role="tab" data-vue="decider" aria-selected="true">Décider</button>
+    <button type="button" role="tab" data-vue="memo" aria-selected="false">Mémo</button>
+  </div>
+  <ul id="liste" aria-label="Décisions"></ul>
+</aside>
+
+<div id="scene">
 <canvas id="champ" aria-hidden="true"></canvas>
 
 <main>
   <header>
     <h1 id="question">Rien à décider pour l'instant</h1>
-    <nav id="pages" aria-label="Propositions" hidden>
-      <button type="button" id="arrivee" hidden>Nouvelle proposition</button>
-      <span id="rang"></span>
-      <button type="button" class="rond" id="avant" aria-label="Proposition précédente"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
-      <button type="button" class="rond" id="apres" aria-label="Proposition suivante"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
-    </nav>
   </header>
 
   <p id="decision"><strong id="chiffre"></strong><span id="precision"><s id="ancien" hidden></s><b></b><span></span></span></p>
@@ -38,7 +42,6 @@
       <p id="phrase1"></p>
       <p id="phrase2"></p>
       <p id="phrase3"></p>
-      <button type="button" class="lien" id="savoir">L'équipe sait autre chose ?</button>
       <button type="button" class="lien" id="retour">Revenir à la proposition</button>
     </div>
     <div id="gestes">
@@ -49,19 +52,24 @@
     <button type="button" class="capsule" id="suite" hidden>Décision suivante</button>
   </footer>
 </main>
+</div>
 
-<dialog class="feuille" id="mot" aria-labelledby="titre-mot">
-  <form id="ecrire" novalidate>
-    <h2 id="titre-mot">Que sait l'équipe ?</h2>
-    <p>Colle un message. L'agent cherche ce qu'il change, et la mesure vient des jours comparables.</p>
-    <textarea id="message" name="text" rows="4" maxlength="2000" aria-label="Message de l'équipe" placeholder="Demain c'est férié."></textarea>
-    <p class="erreur" id="rien" role="alert"></p>
-    <div class="envoi">
-      <button type="button" class="capsule" id="fermer">Annuler</button>
-      <button type="submit" class="capsule plein" id="lire">Recalculer</button>
-    </div>
-  </form>
-</dialog>
+<section id="memo" aria-label="Mémo" hidden>
+  <ul id="lecons" aria-live="polite"></ul>
+  <div id="histoires"></div>
+  <ul id="rejoues"></ul>
+</section>
+
+<form id="parler">
+  <canvas id="ronron" aria-hidden="true"></canvas>
+  <div id="bulle" aria-live="polite"><p id="demande"></p><p id="dit"></p></div>
+  <div id="idees"></div>
+  <div id="saisie">
+    <label for="phrase">Parler à Ronron</label>
+    <textarea id="phrase" rows="1" maxlength="2000" autocomplete="off" placeholder="Dis ce que l'équipe sait, ou pose une question"></textarea>
+    <button type="submit" id="envoi-phrase">Envoyer</button>
+  </div>
+</form>
 
 <dialog class="feuille" id="feuille" aria-labelledby="titre">
   <form id="cle" novalidate>

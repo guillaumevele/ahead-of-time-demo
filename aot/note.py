@@ -105,13 +105,16 @@ def comparable(y: pd.Series, kind: str, day, known: pd.DataFrame) -> list[dict]:
     return out
 
 
-def apply(text: str, y: pd.Series, fc: F.QuantileForecast, llm, known: pd.DataFrame | None = None) -> tuple[F.QuantileForecast, dict]:
+def apply(text: str, y: pd.Series, fc: F.QuantileForecast, llm, known: pd.DataFrame | None = None,
+          say=lambda step: None) -> tuple[F.QuantileForecast, dict]:
     """The corrected forecast, and the context a person sees. Raises Unchanged if nothing can be corrected."""
     known = events() if known is None else known
     when = _local(future(y, len(fc.quantiles)))
     days = sorted(set(when.date))
+    say("read")
     note = read(text, days, sorted(known.kind.unique()), llm)
     day = pd.Timestamp(note["date"]).date()
+    say("compare")
     past = comparable(y, note["kind"], day, known)
     if len(past) < ENOUGH:
         raise Unchanged(f"Seulement {len(past)} jour(s) comparable(s) dans les données. Il en faut {ENOUGH} : la prévision n'est pas corrigée.")
@@ -142,13 +145,17 @@ def replay() -> pd.DataFrame:
         if len(past) < ENOUGH:
             continue
         guess = float(F.timestral_forecast(before.to_numpy(), int(here.sum())).median.sum())
-        rows.append({"day": e.date, "label": e.label, "comparable": len(past), "without": round(guess),
+        rows.append({"day": e.date.isoformat(), "label": e.label, "comparable": len(past), "without": round(guess),
                      "with": round(guess * float(np.median([p["ratio"] for p in past]))), "counted": int(y.to_numpy()[here].sum())})
     return pd.DataFrame(rows)
 
 
+REPLAYED = ROOT / "results" / "note.json"  # what the page remembers of it
+
+
 if __name__ == "__main__":
     t = replay()
+    REPLAYED.write_text(t.to_json(orient="records", date_format="iso", force_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(t.to_string(index=False))
     a, b = (t.without - t.counted).abs(), (t["with"] - t.counted).abs()
     print(f"\nmean absolute error: {a.mean():.0f} without the message, {b.mean():.0f} with it; closer on {(b < a).sum()} days of {len(t)}")

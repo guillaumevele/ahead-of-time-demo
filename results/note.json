@@ -1,0 +1,50 @@
+[
+ {
+  "day":"2026-05-01",
+  "label":"1er mai",
+  "comparable":3,
+  "without":10522,
+  "with":8081,
+  "counted":7867
+ },
+ {
+  "day":"2026-05-08",
+  "label":"8 mai",
+  "comparable":4,
+  "without":9400,
+  "with":7125,
+  "counted":8667
+ },
+ {
+  "day":"2026-05-14",
+  "label":"Ascension",
+  "comparable":5,
+  "without":9525,
+  "with":7315,
+  "counted":4923
+ },
+ {
+  "day":"2026-05-25",
+  "label":"Lundi de Pentecôte",
+  "comparable":6,
+  "without":12045,
+  "with":9130,
+  "counted":9907
+ },
+ {
+  "day":"2026-07-14",
+  "label":"14 juillet",
+  "comparable":7,
+  "without":10738,
+  "with":8247,
+  "counted":9735
+ },
+ {
+  "day":"2026-11-11",
+  "label":"11 novembre",
+  "comparable":8,
+  "without":9235,
+  "with":7189,
+  "counted":8531
+ }
+]

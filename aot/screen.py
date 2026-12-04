@@ -26,7 +26,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from . import approval
 from .store import DEFAULT_DB_PATH, ROOT, Store
@@ -34,6 +34,8 @@ from .store import DEFAULT_DB_PATH, ROOT, Store
 WEB = Path(__file__).resolve().parent / "web"
 MAX_BODY = 8_000
 MAX_WRONG = 5
+MAX_TEXT = 2000
+AGENT_TIME = 240  # seconds
 _DB = threading.Lock()  # one chDB connection at a time inside this process too
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -69,7 +71,7 @@ class OneTimeCode:
             return True
 
 
-def proposals(db: Path | str) -> list[dict]:
+def proposals(db: Path | str, replaced: bool = False) -> list[dict]:
     """Every proposal that carries its forecast, newest first, with where it stands."""
     with _DB, Store.brief(db) as store:
         ev = store.events()
@@ -88,7 +90,7 @@ def proposals(db: Path | str) -> list[dict]:
                 out[row.id]["result"] = payload.get("message", "")
     # A proposal made again with what the team knows takes the place of the first one, until a person decides.
     old = {p.get("context", {}).get("replaces") for p in out.values()}
-    kept = [p for p in out.values() if p["id"] not in old or p["status"] != "proposed"]
+    kept = [p for p in out.values() if replaced or p["id"] not in old or p["status"] != "proposed"]
     return sorted(kept, key=lambda p: p["proposed_at"], reverse=True)
 
 
@@ -104,14 +106,23 @@ def keys_for_agent() -> dict:
     return env
 
 
-def propose_again(action_id: str, text: str) -> dict:
-    """The agent proposes the same decision with the team's message. In its own process, and only a proposal."""
-    r = subprocess.run([sys.executable, "-m", "aot", "propose", "--note", action_id], input=text, cwd=ROOT, text=True,
-                       capture_output=True, timeout=240, env=keys_for_agent() | {"HF_HUB_OFFLINE": "1"})
-    if r.returncode != 0:
-        raise RuntimeError((r.stderr.strip().splitlines() or ["the proposal failed"])[-1][:300])
-    out, _ = json.JSONDecoder().raw_decode(r.stdout)
-    return {k: out[k] for k in ("id", "status", "reason") if k in out}
+def agent(args: list[str], text: str = "") -> Iterator[dict]:
+    """One run of the agent in its own process: it can answer or propose, never approve. Yields what it prints, line by line."""
+    env = keys_for_agent() | {"HF_HUB_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
+    p = subprocess.Popen([sys.executable, "-m", "aot", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, cwd=ROOT, text=True, env=env)
+    stop = threading.Timer(AGENT_TIME, p.kill)
+    stop.start()
+    try:
+        p.stdin.write(text)
+        p.stdin.close()
+        for line in p.stdout:
+            if line.startswith("{"):
+                yield json.loads(line)
+    finally:
+        stop.cancel()
+        p.kill()
+        p.wait()
 
 
 def decide(db: Path | str, body: dict, receipts: Path | None = None) -> dict:
@@ -133,13 +144,15 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):  # the terminal is for the codes
         pass
 
-    def _send(self, status: int, body: bytes, kind: str = "application/json") -> None:
+    def _head(self, status: int, kind: str, **more: str) -> None:
         self.send_response(status)
-        for k, v in {"Content-Type": kind, "Content-Length": str(len(body)), "Cache-Control": "no-store",
-                     "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
-                     "Referrer-Policy": "no-referrer"}.items():
+        for k, v in ({"Content-Type": kind, "Cache-Control": "no-store", "Content-Security-Policy": CSP,
+                      "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"} | more).items():
             self.send_header(k, v)
         self.end_headers()
+
+    def _send(self, status: int, body: bytes, kind: str = "application/json") -> None:
+        self._head(status, kind, **{"Content-Length": str(len(body))})
         self.wfile.write(body)
 
     def _json(self, status: int, data) -> None:
@@ -173,7 +186,7 @@ class _Handler(BaseHTTPRequestHandler):
         if origin not in self.server.hosts or self.headers.get("Content-Type") != "application/json":
             return self._json(403, {"error": "a decision must come from the page itself"})
         length = int(self.headers.get("Content-Length") or 0)
-        if self.path not in ("/api/decide", "/api/note") or not 0 < length <= MAX_BODY:
+        if self.path not in ("/api/decide", "/api/ask", "/api/memo") or not 0 < length <= MAX_BODY:
             return self._json(404, {"error": "not found"})
         try:
             body = json.loads(self.rfile.read(length))
@@ -181,8 +194,13 @@ class _Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self._json(400, {"error": "not a JSON object"})
-        if self.path == "/api/note":
-            return self._note(str(body.get("id", "")), str(body.get("text", "")).strip())
+        if self.path == "/api/memo":
+            return self._agent(["memo"])
+        if self.path == "/api/ask":
+            action_id, text = str(body.get("id") or ""), str(body.get("text", "")).strip()
+            if (action_id and not action_id.isalnum()) or not 0 < len(text) <= MAX_TEXT:
+                return self._json(400, {"error": "a sentence is required"})
+            return self._agent(["ask", *([action_id] if action_id else [])], text)
         if not str(body.get("operator", "")).strip():
             return self._json(400, {"error": "a name is required", "field": "operator"})
         if not self.server.code.use(body.get("code", "")):
@@ -194,17 +212,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(409, {"error": str(err).splitlines()[0][:300]})
 
 
-    def _note(self, action_id: str, text: str) -> None:
-        if not (action_id.isalnum() and 0 < len(text) <= 2000):
-            return self._json(400, {"error": "a message is required"})
-        if not self.server.reading.acquire(blocking=False):
-            return self._json(409, {"error": "already reading a message"})
+    def _agent(self, args: list[str], text: str = "") -> None:
+        """Streams the agent's steps to the page, one JSON object per line. One run at a time."""
+        if not self.server.talking.acquire(blocking=False):
+            return self._json(409, {"error": "busy"})
         try:
-            self._json(200, self.server.propose_again(action_id, text))
-        except (RuntimeError, subprocess.TimeoutExpired, ValueError) as err:
-            self._json(502, {"error": str(err).splitlines()[0][:300]})
+            self._head(200, "application/x-ndjson; charset=utf-8")
+            for item in self.server.agent(args, text):
+                self.wfile.write(json.dumps(item, ensure_ascii=False).encode() + b"\n")
+                self.wfile.flush()
+        except ConnectionError:
+            pass
         finally:
-            self.server.reading.release()
+            self.server.talking.release()
 
 
 class Screen(ThreadingHTTPServer):
@@ -217,7 +237,7 @@ class Screen(ThreadingHTTPServer):
         self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         self.url = f"http://127.0.0.1:{port}/"
         self.db, self.receipts, self.code = db, receipts, OneTimeCode(announce)
-        self.reading, self.propose_again = threading.Lock(), propose_again
+        self.talking, self.agent = threading.Lock(), agent
 
     def handle_error(self, request, client_address) -> None:
         if not isinstance(sys.exc_info()[1], ConnectionError):  # a closed tab must not cover the code in the terminal

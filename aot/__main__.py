@@ -25,6 +25,56 @@ class _Log:
             store.log_event(*args)
 
 
+def _data() -> Store:
+    """Every series, in memory (no lock on the persistent database), read-only: the SQL may come from an agent."""
+    data = Store()
+    for name in SERIES | MORE_SERIES:
+        data.load_series(name)
+    sources.load(data)
+    data.lock()
+    return data
+
+
+def _ask(args) -> int:
+    """One sentence from the page. Prints one JSON object per line: the steps, then the end."""
+    from . import ask, memo, screen
+
+    def line(o: dict) -> None:
+        print(json.dumps(o, ensure_ascii=False), flush=True)
+
+    everything = screen.proposals(DEFAULT_DB_PATH, replaced=True)
+    current = next((p for p in everything if p["id"] == args.id), None)
+    data = _data()
+    try:
+        told = memo.known(memo.stories(everything[:12], data))
+        line({"end": ask.run(sys.stdin.read(), current, data, _Log(), tracing.from_env(), history=told,
+                             say=lambda step: line({"step": step}), allow_untraced=args.allow_untraced)})
+    except (ValueError, tracing.UntracedRunError) as err:
+        print(f"refused: {err}", file=sys.stderr)
+        return 2
+    finally:
+        data.close()
+    return 0
+
+
+def _memo(args) -> int:
+    """The stories first, then the lessons the agent draws from them: one JSON object per line."""
+    from . import memo, screen
+
+    everything = screen.proposals(DEFAULT_DB_PATH, replaced=False)
+    data = _data()
+    try:
+        told = memo.stories(everything[:12], data)
+    finally:
+        data.close()
+    print(json.dumps({"stories": told, "replayed": memo.replayed()}, ensure_ascii=False), flush=True)
+    tracer = tracing.from_env()
+    with tracer.observe("agent", "memo", input={"decisions": len(told)}):
+        print(json.dumps({"lessons": memo.lessons(told, tracer)}, ensure_ascii=False), flush=True)
+    tracer.flush()
+    return 0
+
+
 def _propose(args) -> int:
     try:
         if args.bundle:  # written by the MCP server: the points, never the agent's SQL
@@ -36,12 +86,8 @@ def _propose(args) -> int:
                     spec = generic.validate_spec((store.proposal(args.note) or {}).get("spec", {}))
             else:
                 spec = generic.load_spec(args.spec)
-            data = Store()  # in memory: reading the series needs no lock on the persistent database
+            data = _data()
             try:
-                for name in SERIES | MORE_SERIES:
-                    data.load_series(name)
-                sources.load(data)
-                data.lock()  # with --note, this SQL may come from an agent's proposal
                 y = generic.series(data, spec["series_sql"])
             finally:
                 data.close()
@@ -96,6 +142,10 @@ def main() -> int:
                    "without it, the original flexible-load agent runs")
     p.add_argument("--note", metavar="ID", help="propose ID again with a message from the team, read on stdin")
     p.add_argument("--bundle", help="JSON with a spec and the series points, written by the MCP server")
+    k = sub.add_parser("ask", help="a question, a new decision or what the team knows, read on stdin")
+    k.add_argument("id", nargs="?", default="", help="the proposal on the screen")
+    k.add_argument("--allow-untraced", action="store_true")
+    sub.add_parser("memo", help="how each decision was made, what happened, and what to remember")
     r = sub.add_parser("review", help="human decision on a proposal (interactive terminal only)")
     r.add_argument("id")
     e = sub.add_parser("execute", help="dry-run an approved action")
@@ -108,6 +158,8 @@ def main() -> int:
 
     if args.cmd == "propose":
         return _propose(args)
+    if args.cmd in ("ask", "memo"):
+        return (_ask if args.cmd == "ask" else _memo)(args)
     if args.cmd == "review":
         return _review(args.id)
     if args.cmd == "screen":

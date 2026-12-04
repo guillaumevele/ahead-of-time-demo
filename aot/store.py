@@ -34,6 +34,9 @@ DEFAULT_DB_PATH = ROOT / ".chdb"
 EVENTS = ("proposed", "invalid", "approved", "rejected", "executed_dry_run")
 
 
+# What each series counts, for a person and for the agent. Sources of the team: "about" in sources.toml.
+ABOUT = {"fr_load": "électricité consommée en France, en MW", "paris_bike": "vélos au compteur Sébastopol à Paris, trois mois",
+         "paris_bike_year": "vélos au compteur Sébastopol à Paris, treize mois, la plus récente"}
 MAX_POINTS = 24 * 400
 _SERIES_NAME = re.compile(r"[A-Za-z0-9_-]+")
 # Anything that reaches outside aot.raw, or that could lift the limits set around a query.
@@ -125,8 +128,12 @@ class Store:
                         "max_execution_time = 30", "max_memory_usage = 1000000000", "readonly = 1"):
             self.session.query(f"SET {setting}")
 
+    closed = False
+
     def close(self) -> None:
-        self.session.close()
+        if not self.closed:
+            self.session.close()
+        self.closed = True
 
     # --- time series -----------------------------------------------------
 

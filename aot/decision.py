@@ -285,10 +285,12 @@ def default_llm(messages: list[dict]) -> str:
 
 
 def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, allow_untraced: bool = False,
-            y: pd.Series | None = None, note: str = "", replaces: str = "") -> dict:
+            y: pd.Series | None = None, note: str = "", replaces: str = "",
+            reader: LLM | None = None, say: Callable[[str], None] = lambda step: None) -> dict:
     """One agent run for any decision. Writes a proposal; never executes it. `y` is the series when the
     caller already read it (the MCP server does); otherwise the spec's SQL runs on this store. `note` is a
-    message from the team that may correct the forecast (aot/note.py); note.Unchanged is raised if it does not."""
+    message from the team that may correct the forecast (aot/note.py); note.Unchanged is raised if it does not.
+    `reader` reads that message (a faster model is enough), `say` hears each step."""
     spec = validate_spec(dict(spec))
     require(tracer, allow_untraced)
     llm = llm or default_llm
@@ -298,6 +300,7 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             y = series(store, spec["series_sql"]) if y is None else y
             obs.update(output={"points": len(y), "last": str(y.index[-1])})
         extra = critical_level(spec) if spec["kind"] == "quantity" else spec.get("level") if spec["kind"] == "threshold" else None
+        say("forecast")
         with tracer.observe("tool", "timestral.forecast", input={"model": F.MODEL_ID, "horizon": spec["horizon"]}) as obs:
             fc = F.timestral_forecast(y.to_numpy(), spec["horizon"])
             table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
@@ -309,7 +312,7 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             with tracer.observe("tool", "team.note", input={"note": note}) as obs:
                 before = reference(spec, table)
                 try:
-                    fc, context = N.apply(note, y, fc, llm)
+                    fc, context = N.apply(note, y, fc, reader or llm, say=say)
                 except N.Unchanged as why:
                     obs.update(output={"unchanged": str(why)})
                     raise
@@ -322,6 +325,7 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": _brief(spec) + told + "\n\nForecast:\n" + table.to_csv(index=False)},
         ]
+        say("decide")
         with tracer.observe("generation", "mistral.chat", input=messages) as gen:
             try:
                 raw, failure = llm(messages), None

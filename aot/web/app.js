@@ -363,9 +363,9 @@ function known(p) {
 
 /* The decision is as large as its place allows. */
 function fit() {
-  const el = $("chiffre"), box = $("decision"), room = parseFloat(css("--place")) / 100 * innerWidth;
+  const el = $("chiffre"), box = $("decision"), room = parseFloat(css("--place")) / 100 * $("scene").clientWidth;
   el.style.fontSize = "100px";
-  const w = el.getBoundingClientRect().width, size = Math.min((room / w) * 100, parseFloat(getComputedStyle(box).getPropertyValue("--haut")) / 100 * innerHeight);
+  const w = el.getBoundingClientRect().width, size = Math.min((room / w) * 100, parseFloat(getComputedStyle(box).getPropertyValue("--haut")) / 100 * $("scene").clientHeight);
   el.style.fontSize = `${Math.floor(size)}px`;
 }
 
@@ -386,13 +386,12 @@ function show(p, enter = false) {
   state.id = p?.id ?? null; state.run = null; state.anim = null;
   $("suite").hidden = true; body.classList.remove("essai");
   const pending = state.list.filter((q) => q.status === "proposed");
-  $("pages").hidden = !state.list.length || (state.list.length === 1 && !!p); $("arrivee").hidden = true;
+  menu(); ideas();
   if (!p) {
     state.model = null; body.dataset.state = "attente";
     text("question", "Pas de nouvelle proposition pour l'instant"); text("chiffre", "Rien à décider"); precise("", "");
     counter("haut", "", ""); counter("bas", "", ""); $("temps").replaceChildren();
     text("phrase1", "La prochaine proposition apparaîtra ici toute seule."); text("phrase2", ""); text("phrase3", "");
-    text("rang", state.list.length ? `${state.list.length} décision${state.list.length > 1 ? "s" : ""} prise${state.list.length > 1 ? "s" : ""}` : "");
     $("ancien").hidden = true; $("limite").disabled = true; fit(); G = null; layout(); draw(); return;
   }
   const m = (state.model = build(p)), d = m.d;
@@ -400,7 +399,6 @@ function show(p, enter = false) {
   state.verdict = p.status === "proposed" ? null : p.status === "rejected" ? "refus" : "fait";
   body.dataset.state = state.verdict || "question"; body.dataset.mode = m.mode;
   text("question", question(p, d));
-  text("rang", `${state.list.indexOf(p) + 1} sur ${state.list.length}`);
   if (m.mode === "slot") {
     const s = d.times[m.value], e = new Date(s.getTime() + m.len * p.chart.step_seconds * 1000);
     text("chiffre", `${d.hour(s)} à ${d.hour(e)}`); precise(clean(p.action_text || ""), d.day(s));
@@ -449,8 +447,7 @@ function ending(p, m) {
 
 /* ---------- touching the limit ---------- */
 
-const sheet = () => $("feuille").open || $("mot").open;
-const free = () => state.model && !state.verdict && !sheet();
+const free = () => state.model && !state.verdict && !$("feuille").open;
 const within = (m, v) => Math.min(m.max, Math.max(m.min, v));
 
 /* The value a position stands for; it settles on the proposal when it comes close. */
@@ -572,25 +569,6 @@ $("cle").addEventListener("submit", async (e) => {
   finally { send.disabled = state.locked; }
 });
 
-/* ---------- what the team knows ---------- */
-
-$("savoir").addEventListener("click", () => { text("rien", ""); $("mot").showModal(); $("message").focus(); });
-$("fermer").addEventListener("click", () => $("mot").close());
-$("ecrire").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const words = $("message").value.trim(), send = $("lire");
-  if (!words) return text("rien", "Colle d'abord un message.");
-  send.disabled = true; text("lire", "Je lis"); text("rien", ""); $("ecrire").classList.add("lit");
-  try {
-    const r = await fetch("/api/note", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: state.id, text: words }) });
-    const data = await r.json();
-    if (data.status !== "proposed") return text("rien", data.reason || "L'agent n'a pas pu répondre. La proposition n'a pas changé.");
-    await load(); state.list.forEach((p) => state.seen.add(p.id));
-    $("message").value = ""; $("mot").close(); show(state.list.find((p) => p.id === data.id), true);
-  } catch { text("rien", "L'écran ne répond plus. Est-il toujours lancé dans le terminal ?"); }
-  finally { send.disabled = false; text("lire", "Recalculer"); $("ecrire").classList.remove("lit"); }
-});
-
 /* ---------- proposals, live ---------- */
 
 async function load() {
@@ -606,26 +584,20 @@ async function poll() {
       const fresh = state.list.filter((p) => p.status === "proposed" && !state.seen.has(p.id));
       state.list.forEach((p) => state.seen.add(p.id));
       const p = current();
-      if (fresh.length && (!p || (p.status !== "proposed" && !sheet()))) show(fresh[0], true);
-      else if (fresh.length) $("arrivee").hidden = false;
-      else if (p && !state.verdict && p.status !== "proposed" && !sheet()) show(p); // decided elsewhere
-      if (state.list.length > 1) $("pages").hidden = false;
-      if (p) text("rang", `${state.list.indexOf(current()) + 1} sur ${state.list.length}`);
+      if (fresh.length && (!p || (p.status !== "proposed" && !$("feuille").open))) show(fresh[0], true);
+      else if (p && !state.verdict && p.status !== "proposed" && !$("feuille").open) show(p); // decided elsewhere
+      menu();
     }
   } catch { /* the terminal was closed: keep what is on screen */ }
   setTimeout(poll, 3000);
 }
-const turn = (k) => { const n = state.list.length; if (n) show(state.list[(state.list.findIndex((p) => p.id === state.id) + k + n + (state.id ? 0 : 1)) % n], true); };
-$("avant").addEventListener("click", () => turn(-1));
-$("apres").addEventListener("click", () => turn(1));
-$("arrivee").addEventListener("click", () => show(pending(), true));
 $("suite").addEventListener("click", () => show(pending() || null, true));
 
 new ResizeObserver(() => { if (state.model) ticks(state.model); fit(); G = null; layout(); draw(); }).observe(canvas);
 
-(async () => {
+addEventListener("DOMContentLoaded", async () => { // talk.js is there by then
   try { await load(); } catch { /* shown as waiting */ }
   state.list.forEach((p) => state.seen.add(p.id));
   show(state.list.find((p) => p.id === location.hash.slice(1)) || pending() || null, true);
   setTimeout(poll, 3000);
-})();
+});

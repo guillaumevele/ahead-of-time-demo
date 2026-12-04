@@ -50,14 +50,15 @@ def test_anything_not_proven_changes_nothing(y, out, why):
         note.apply("Coucou, lundi c'est férié !", y, F.timestral_forecast(y, 5), says(**out), KNOWN)
 
 
-def test_the_screen_takes_a_message_from_its_own_page_only(running):  # noqa: F811
+def test_the_page_talks_to_the_agent_from_its_own_page_only(running):  # noqa: F811
     server, _, action_id = running
     seen = []
-    server.propose_again = lambda i, t: seen.append((i, t)) or {"status": "unchanged", "reason": "r"}
-    assert call(server, "/api/note", {"id": action_id, "text": "férié"}, Origin="http://evil.test")[0] == 403
-    assert call(server, "/api/note", {"id": "--spec x", "text": "férié"})[0] == 400
-    assert call(server, "/api/note", {"id": action_id, "text": "férié"}) == (200, {"status": "unchanged", "reason": "r"})
-    assert seen == [(action_id, "férié")]
+    server.agent = lambda args, text="": seen.append((args, text)) or iter([{"end": {"do": "answer", "text": "r"}}])
+    assert call(server, "/api/ask", {"id": action_id, "text": "férié"}, Origin="http://evil.test")[0] == 403
+    assert call(server, "/api/ask", {"id": "--spec x", "text": "férié"})[0] == 400
+    assert call(server, "/api/ask", {"id": action_id, "text": " "})[0] == 400
+    assert call(server, "/api/ask", {"id": action_id, "text": "férié"}) == (200, {"end": {"do": "answer", "text": "r"}})
+    assert seen == [(["ask", action_id], "férié")]
 
 
 def test_a_locked_store_only_reads():
