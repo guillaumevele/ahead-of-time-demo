@@ -58,3 +58,19 @@ def test_the_screen_takes_a_message_from_its_own_page_only(running):  # noqa: F8
     assert call(server, "/api/note", {"id": "--spec x", "text": "férié"})[0] == 400
     assert call(server, "/api/note", {"id": action_id, "text": "férié"}) == (200, {"status": "unchanged", "reason": "r"})
     assert seen == [(action_id, "férié")]
+
+
+def test_a_locked_store_only_reads():
+    from aot.store import Store
+
+    s = Store()
+    try:
+        s.load_series("paris_bike_year")
+        s.lock()
+        assert s.session.query("SELECT count() AS n FROM aot.raw", "DataFrame").n[0] > 9000
+        for sql in ("INSERT INTO aot.raw VALUES ('x', now(), 1)", "SELECT * FROM file('/etc/hosts', LineAsString)",
+                    "SET readonly = 0", "SELECT number FROM numbers(100000)"):
+            with pytest.raises(Exception):
+                s.session.query(sql, "DataFrame")
+    finally:
+        s.close()

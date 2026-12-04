@@ -118,6 +118,13 @@ class Store:
             "actor String, payload String) ENGINE = MergeTree ORDER BY (id, ts)"
         )
 
+    def lock(self) -> None:
+        """Read-only from here on, before any query an agent may have written.
+        Size and time limits are set first, so that a query cannot raise them."""
+        for setting in (f"max_result_rows = {MAX_POINTS + 1}", "result_overflow_mode = 'throw'",
+                        "max_execution_time = 30", "max_memory_usage = 1000000000", "readonly = 1"):
+            self.session.query(f"SET {setting}")
+
     def close(self) -> None:
         self.session.close()
 

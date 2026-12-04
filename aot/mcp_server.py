@@ -65,7 +65,7 @@ from aot import sources as S  # noqa: E402
 from aot import forecast as F  # noqa: E402
 from aot import tracing as TR  # noqa: E402
 from aot import trends as T  # noqa: E402
-from aot.store import MAX_POINTS, ROOT, SERIES, Store, check_select, regular_series, series_sql  # noqa: E402
+from aot.store import ROOT, SERIES, Store, check_select, regular_series, series_sql  # noqa: E402
 
 MAX_HORIZON = 168
 INSTRUCTIONS = """\
@@ -206,15 +206,7 @@ def store() -> Store:
         _source_report.extend(S.load(s))
         # From here on the session is read-only, and a query cannot lift it (checked 03/12):
         # no INSERT, no file()/url() reads of the disk or the network.
-        # Size and time limits, set before the lock so a query cannot raise them.
-        for setting in (
-            f"max_result_rows = {MAX_POINTS + 1}",
-            "result_overflow_mode = 'throw'",
-            "max_execution_time = 30",
-            "max_memory_usage = 1000000000",
-        ):
-            s.session.query(f"SET {setting}")
-        s.session.query("SET readonly = 1")
+        s.lock()
         T.use(s.session.query)
         _store = s
     return _store

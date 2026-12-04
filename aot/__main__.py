@@ -41,6 +41,7 @@ def _propose(args) -> int:
                 for name in SERIES | MORE_SERIES:
                     data.load_series(name)
                 sources.load(data)
+                data.lock()  # with --note, this SQL may come from an agent's proposal
                 y = generic.series(data, spec["series_sql"])
             finally:
                 data.close()
