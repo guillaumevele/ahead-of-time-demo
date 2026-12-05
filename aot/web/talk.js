@@ -121,7 +121,7 @@ async function say(words, file = null) {
       await load(); state.list.forEach((p) => state.seen.add(p.id));
       const p = state.list.find((q) => q.id === end.id), before = p.context?.before?.value;
       tab("decider"); show(p, true);
-      parole(end.data ? `J'ai compris : ${end.data}. Pour l'instant, trop ou pas assez coûte pareil. Qu'est-ce qui est pire ?` : before === undefined ? "Voici ma proposition. C'est toi qui décides." : `Je passe de ${num(before)} à ${num(p.value)}. C'est toi qui décides.`, words);
+      parole(end.data ? `J'ai compris : ${end.data}. Qu'est-ce qui est pire : en manquer, ou en avoir trop ?` : before === undefined ? "Voici ma proposition. C'est toi qui décides." : `Je passe de ${num(before)} à ${num(p.value)}. C'est toi qui décides.`, words);
     } else { parole(end.text, words); if (seen && document.body.dataset.vue === "pourquoi") tab("decider"); }
   } catch (e) { live = null; parole(e.message || "Je n'ai pas pu répondre. Rien n'a changé.", words); }
   finally { send.disabled = false; busy(false); ideas(); }

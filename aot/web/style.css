@@ -9,11 +9,11 @@ body {
 }
 /* Plain: what a company would open every morning. */
 body[data-style="sobre"] {
-  --fond: #f5f6fa; --craie: #10173a; --doux: #565e7d; --voile: #e6e9f3; --voile-fort: #d9def0;
+  --fond: #f5f6fa; --craie: #10173a; --doux: #565e7d; --voile: #ffe3c7; --voile-fort: #ffd0a1;
   --accent: #2338d9; --accent-fort: #1b2cb4; --sur-accent: #ffffff; --ligne: #10173a;
   --suffit: #2338d9; --suffit-loin: #a9b5fb; --manque: #e4590c; --manque-loin: #ffbe85; --eteint: #b4bad0; --creneau: rgb(35 56 217 / .1);
   --collier: #2338d9; --rond: 0; --chat: 105px;
-  --coin: polygon(2px 10px, 2px 8px, 2px 8px, 2px 6px, 4px 6px, 4px 4px, 6px 4px, 6px 2px, 10px 2px, 10px 0, calc(100% - 10px) 0, calc(100% - 10px) 2px, calc(100% - 6px) 2px, calc(100% - 6px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 6px, calc(100% - 2px) 6px, calc(100% - 2px) 8px, calc(100% - 2px) 8px, calc(100% - 2px) 10px, calc(100% - 2px) calc(100% - 10px), calc(100% - 2px) calc(100% - 8px), calc(100% - 2px) calc(100% - 8px), calc(100% - 2px) calc(100% - 6px), calc(100% - 4px) calc(100% - 6px), calc(100% - 4px) calc(100% - 4px), calc(100% - 6px) calc(100% - 4px), calc(100% - 6px) calc(100% - 2px), calc(100% - 10px) calc(100% - 2px), calc(100% - 10px) 100%, 10px 100%, 10px calc(100% - 2px), 6px calc(100% - 2px), 6px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 6px), 2px calc(100% - 6px), 2px calc(100% - 8px), 2px calc(100% - 8px), 2px calc(100% - 10px));
+  --px: calc(var(--chat) / 15); --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); /* one square of Ronron */
 }
 /* Graphic: everything the machine works out is made of squares. */
 body[data-style="graphique"] {
@@ -21,7 +21,7 @@ body[data-style="graphique"] {
   --accent: #ff8f1f; --accent-fort: #ffa64a; --sur-accent: #0c1440; --ligne: #0c1440;
   --suffit: #ffffff; --suffit-loin: #7a8eff; --manque: #ff9a2e; --manque-loin: #ffc978; --eteint: #8f9bff; --creneau: rgb(255 154 46 / .34);
   --collier: #ffffff; --rond: 0; --chat: 120px;
-  --coin: polygon(2px 10px, 2px 8px, 2px 8px, 2px 6px, 4px 6px, 4px 4px, 6px 4px, 6px 2px, 10px 2px, 10px 0, calc(100% - 10px) 0, calc(100% - 10px) 2px, calc(100% - 6px) 2px, calc(100% - 6px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 6px, calc(100% - 2px) 6px, calc(100% - 2px) 8px, calc(100% - 2px) 8px, calc(100% - 2px) 10px, calc(100% - 2px) calc(100% - 10px), calc(100% - 2px) calc(100% - 8px), calc(100% - 2px) calc(100% - 8px), calc(100% - 2px) calc(100% - 6px), calc(100% - 4px) calc(100% - 6px), calc(100% - 4px) calc(100% - 4px), calc(100% - 6px) calc(100% - 4px), calc(100% - 6px) calc(100% - 2px), calc(100% - 10px) calc(100% - 2px), calc(100% - 10px) 100%, 10px 100%, 10px calc(100% - 2px), 6px calc(100% - 2px), 6px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 6px), 2px calc(100% - 6px), 2px calc(100% - 8px), 2px calc(100% - 8px), 2px calc(100% - 10px));
+  --px: calc(var(--chat) / 15); --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); /* one square of Ronron */
 }
 /* Only the yes changes the light: night falls while the other futures go out. */
 body[data-state="fait"][data-vue="decider"] {
@@ -203,7 +203,7 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 #consigne { color: #565e7d; line-height: 1.35; } #consigne:empty { display: none; }
 #facon { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .7em; font-size: .95em; color: #565e7d; }
 #maniere { font: inherit; font-weight: 700; color: var(--encre); background: #e8ebfa; border: 0; border-radius: 8px; min-height: 44px; padding: 0 .6em; }
-#appui { position: relative; justify-self: center; width: 11em; height: 12.1em; display: grid; place-items: center; background: #e8ebfa; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; border-radius: calc(var(--rond) * 2); overflow: hidden; }
+#appui { position: relative; justify-self: center; width: calc(var(--px) * 30); height: calc(var(--px) * 33); display: grid; place-items: center; background: #e8ebfa; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; border-radius: calc(var(--rond) * 2); overflow: hidden; }
 #appui:active { transform: scale(.97); }
 #carres { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(10, 1fr); grid-auto-rows: 1fr; }
 :is(#carres, #pixels) i { padding: 1px; background: content-box transparent; } #carres i { transition: background-color .12s; } #carres i.on { background-color: #b9c3fb; }
@@ -314,3 +314,18 @@ body[data-state="fait"] #coche { stroke: var(--suffit-loin); }
 #arrives { display: grid; gap: .4em; margin-bottom: 1.2em; } #arrives:empty { display: none; } #arrives button { width: 100%; display: flex; gap: 1em; padding: .7em .9em; background: #ffe066; clip-path: var(--coin); } #donnees > .capsule { background: #e8ebfa; font-size: 1.1em; }
 
 .apercu { border-collapse: collapse; font-size: .86em; width: 100%; } .apercu :is(th, td) { text-align: left; padding: .35em .5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 9em; color: #6b7392; } .apercu .ici { background: #ffe066; color: #10173a; font-weight: 650; }
+
+/* ---------- buttons, cut from the same squares as Ronron: a shade below, some lighter fur, and one square down when pressed ---------- */
+:is(.capsule, #idees button, #envoi-phrase) { --ombre: rgb(16 23 58 / .13); --poil: transparent; padding-bottom: calc(.82em + var(--px) * .6); transition: background-color .2s, background-position .28s steps(2);
+  background-image: linear-gradient(var(--poil), var(--poil)), linear-gradient(var(--poil), var(--poil)), linear-gradient(var(--poil), var(--poil)), linear-gradient(var(--ombre), var(--ombre));
+  background-repeat: no-repeat; background-size: var(--px) var(--px), var(--px) var(--px), calc(2 * var(--px)) var(--px), 100% var(--px);
+  background-position: right calc(3 * var(--px)) top var(--px), right calc(2 * var(--px)) top calc(2 * var(--px)), left calc(2 * var(--px)) top var(--px), 0 100%; }
+#idees button { padding: .42em .95em calc(.42em + var(--px) * .7); }
+:is(.plein, #envoi-phrase) { --ombre: rgb(6 10 44 / .34); --poil: rgb(255 255 255 / .2); }
+:is(.capsule, #idees button, #envoi-phrase):hover { background-position: right calc(4 * var(--px)) top var(--px), right calc(3 * var(--px)) top var(--px), left calc(3 * var(--px)) top var(--px), 0 100%; }
+:is(.capsule, #idees button, #envoi-phrase):active { transform: translateY(calc(var(--px) * .6)); --ombre: transparent; transition: none; }
+#envoi-phrase { padding: .98em 1.4em; }
+
+#idees button, .sujets button, #arrives button { --px: 4px; --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); } /* a small label, smaller squares */
+#raisons { position: relative; } #langfuse { position: absolute; right: clamp(20px, 3.4vw, 70px); top: calc(4.4vh + .7em); color: var(--doux); }
+#piles .reste { fill: #ffd0a1; } [data-style="graphique"] #piles .reste { fill: var(--voile-fort); }

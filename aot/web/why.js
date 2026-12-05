@@ -38,11 +38,11 @@ const WORK = {
     return [all ? "Il dessine mille futurs. Voici celui du milieu." : "Il dessine mille futurs. Voici la pointe du milieu.", total, [["Ce qu'il prévoit, moment par moment", bars(t.map((r) => { const d = new Date(r.time_utc.replace("Z", ":00Z")); return [t.length > 8 && t.length <= 48 ? `${d.getHours()} h` : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }), r.q50, num(r.q50)]; }), "fines")]],
       "À quoi ressemblera la suite ?", `Environ ${total}${p ? ` ${p.spec.unit}` : ""}, si on vise le milieu.`];
   }],
-  backtest: ["Le test", "Il cache des jours au modèle, puis compare.", (s) => {
+  backtest: ["Le test", "Il cache des jours à Timestral, puis compare.", (s) => {
     const t = s.output; if (!t) return ["Pas assez d'historique pour tester.", "", [], "Cette prévision est-elle fiable ?", "On ne peut pas encore le dire."];
     const g = t.cost_gain ?? t.gain;
     return [`${t.cost_gain === undefined ? "L'erreur" : "Le coût"}, comparé à recopier la semaine d'avant.`, `${g >= 0 ? "−" : "+"}${Math.abs(Math.round(g * 100))} %`, [
-      [`On a caché ${t.periods} périodes au modèle. Son erreur moyenne :`, bars([["Timestral", t.error, num(t.error)], ["Recopier", t.copy_last_week_error, num(t.copy_last_week_error)]])], [`${Math.round(t.inside_80 * 100)} % des vraies valeurs étaient dans la zone prévue (80 % attendus).`]],
+      [`On a caché ${t.periods} périodes à Timestral. Son erreur moyenne :`, bars([["Timestral", t.error, num(t.error)], ["Recopier", t.copy_last_week_error, num(t.copy_last_week_error)]])], [`${Math.round(t.inside_80 * 100)} % des vraies valeurs étaient dans la zone prévue (80 % attendus).`]],
       "Cette prévision est-elle fiable ?", g >= 0 ? `Sur ${t.periods} périodes cachées, ${t.cost_gain === undefined ? "elle se trompe" : "elle aurait coûté"} ${Math.abs(Math.round(g * 100))} % de moins que l'habitude.` : "Pas encore : recopier la semaine d'avant fait mieux."];
   }],
   "team.note": ["L'équipe", "Je cherche des jours comparables.", (s) => {
@@ -52,8 +52,8 @@ const WORK = {
   }],
   "cost.level": ["Le coût", "", (s) => {
     const { cost_under: u, cost_over: o } = s.input, k = Math.round(s.output.level * 100), r = Math.max(u, o) / Math.min(u, o);
-    return [r === 1 ? "Trop ou pas assez coûte pareil : on garde le milieu." : `En ${u > o ? "manquer" : "avoir trop"} coûte ${num(r)} fois plus : on prévoit plus ${u > o ? "large" : "juste"}.`, s.output.value ? num(s.output.value) : `${k} %`, [["Si on se trompe, ça coûte", bars([["En manquer", u, String(u)], ["En avoir trop", o, String(o)]])], ["Alors on vise cette chance que ça suffise :", make("p", "grand", `${u} ÷ (${u} + ${o}) = ${k} %`)]],
-      "Qu'est-ce qui coûte le plus cher ?", `${r === 1 ? "Les deux pareil" : u > o ? "En manquer" : "En avoir trop"}${s.output.value ? `. Alors on prévoit ${num(s.output.value)}` : ""}.`];
+    return [r === 1 ? "En manquer ou en avoir trop, c'est pareil : on vise le milieu." : `En ${u > o ? "manquer" : "avoir trop"} coûte ${num(r)} fois plus : on prévoit plus ${u > o ? "large" : "juste"}.`, s.output.value ? num(s.output.value) : `${k} %`, [["Si on se trompe, ça coûte", bars([["En manquer", u, String(u)], ["En avoir trop", o, String(o)]])], ["Alors on vise cette chance que ça suffise :", make("p", "grand", `${u} ÷ (${u} + ${o}) = ${k} %`)]],
+      "Qu'est-ce qui coûte le plus cher ?", `${r === 1 ? "C'est pareil" : u > o ? "En manquer" : "En avoir trop"}${s.output.value ? `. Alors on prévoit ${num(s.output.value)}` : ""}.`];
   }],
   "mistral.chat": ["Mistral Large 4", "Il pèse tout ça, et choisit.", (s, p) => {
     const a = parsed(s.output), v = a.value !== undefined ? num(a.value) : a.act === undefined ? (a.start_utc || "") : a.act ? "Agir" : "Ne pas agir";
@@ -79,6 +79,7 @@ function person(p) {
 function why() {
   const p = live ? null : current(), steps = live || p?.steps || [];
   text("quoi", live ? "Regarde-moi chercher." : p ? `Pourquoi ${brief(p)[0].replace(/^./, (c) => (p.kind === "quantity" ? c : c.toLowerCase()))} ?` : "");
+  $("langfuse").hidden = !p?.trace_url; if (p?.trace_url) $("langfuse").href = p.trace_url;
   const rows = steps.filter((s) => WORK[s.name] && (live || s.name !== "mistral.sort")).map((s) => {
     const [who, during, found] = WORK[s.name], over = s.ms !== undefined;
     let r = [during, "", []]; if (over) try { r = found(s, p); } catch { r = ["C'est fait.", "", []]; }

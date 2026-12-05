@@ -519,7 +519,7 @@ function refresh() {
 /* How the forecast did on the same data, on periods hidden from it. */
 function proof(p) {
   const { periods: n, gain, unseen, cost_gain: cost } = p.tested, days = (p.spec.horizon * p.chart.step_seconds) / DAY, g = Math.round(Math.abs(gain) * 100);
-  const what = days === 1 ? `jours ${unseen ? "jamais vus par le modèle" : "du passé, cachés au modèle"}` : `${days === 7 ? "semaines" : "périodes"} ${unseen ? "jamais vues par le modèle" : "du passé, cachées au modèle"}`;
+  const what = days === 1 ? `jours ${unseen ? "jamais vus par Timestral" : "du passé, cachés à Timestral"}` : `${days === 7 ? "semaines" : "périodes"} ${unseen ? "jamais vues par Timestral" : "du passé, cachées à Timestral"}`;
   if (cost !== undefined) {
     const c = Math.round(Math.abs(cost) * 100);
     return `Testé sur ${n} ${what}\u00a0: décider ainsi aurait coûté ${c < 1 ? "autant" : `${c} % de ${cost > 0 ? "moins" : "plus"}`} que recopier la semaine d'avant.`.replace("autant que", "autant que de");
