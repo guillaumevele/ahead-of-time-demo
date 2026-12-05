@@ -134,3 +134,14 @@ def test_the_look_of_the_project_is_kept_and_only_a_known_screen_changes_it(runn
     assert call(server, "/api/project", new | {"colour": "red;}"}, **{"X-Device": server.device})[1] == {"name": "La Cantine", "coat": "noir"}
     assert call(server, "/api/project", new, **{"X-Device": server.device})[0] == 200
     assert call(server, "/api/proposals")[1]["project"] == {"name": "La Cantine", "colour": "#0b6b4f", "coat": "noir"}
+
+
+def test_a_refused_proposal_can_come_back_and_the_refusal_stays(running):
+    server, _, action_id = running
+    mine = {"X-Device": server.device}
+    assert call(server, "/api/again", {"id": action_id}, **mine)[0] == 409  # not decided yet
+    call(server, "/api/decide", {"id": action_id, "verdict": "reject", "operator": "alice", "how": "hold"}, **mine)
+    assert call(server, "/api/again", {"id": action_id})[0] == 403
+    new = call(server, "/api/again", {"id": action_id, "operator": "alice"}, **mine)[1]["id"]
+    got = {p["id"]: p["status"] for p in call(server, "/api/proposals")[1]["proposals"]}
+    assert got == {action_id: "rejected", new: "proposed"}

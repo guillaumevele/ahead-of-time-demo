@@ -32,6 +32,9 @@ SORT = """You are the assistant of a decision page. A person writes one sentence
 {"do": "decide", "series": "...", "horizon": 24, "unit": "...", "kind": "quantity", "question": "...", "action": "..."}
   they ask for a forecast or a decision that is not the one on the page: another series, another length of time, or the same one
   with another cost, kind or limit (then keep the series, horizon, unit and question of the page).
+  When they say which mistake is worse, or that both are the same ("en manquer", "trop, c'est pire", "les deux pareil", "too few is worse"),
+  it is ALWAYS this one, never an answer, even if the page already says so: same series, horizon, unit and question, and new costs.
+  Too few is worse: cost_under 3, cost_over 1. Too many is worse: cost_under 1, cost_over 3. The same: 1 and 1. Their own number if they give one.
   Only if a listed series counts exactly what they ask about. Otherwise use "answer" and say what the data counts.
   If they ask about one part of the data (a shop, a product), add "only": {"<column>": "<value>"} from the "parts" of that series.
   series: one of the listed names. horizon: in steps of that series. kind: "quantity" (how much; add cost_under and cost_over, 1 and 1 unless
@@ -75,6 +78,13 @@ def series_facts(data: Store) -> dict[str, dict]:
         if mine.get(name, {}).get("parts"):
             out[name]["parts"] = {c: v[:30] for c, v in mine[name]["parts"].items()}
     return out
+
+
+TOOL = {  # what a person may ask about the tool itself
+    "Timestral": "the forecasting model made by Mistral; it runs on this computer and draws a thousand possible futures",
+    "Mistral Large 4": "the model that proposes the decision and says why; it can approve nothing", "ClickHouse": "the database that keeps the data, every decision and every step",
+    "Langfuse": "where every run of the agent is recorded, step by step", "Ronron": "the cat; he is the assistant of this page",
+    "a square": "one possible future out of a thousand", "to give new data": "the link 'Ajouter des données': a file, a copied table, or someone's phone"}
 
 
 def decision_facts(p: dict | None) -> dict:
@@ -162,7 +172,7 @@ def run(text: str, current: dict | None, data: Store, log, tracer, llm=None, rea
     D.require(tracer, allow_untraced)
     with tracer.observe("agent", "ask", input={"text": text, "page": (current or {}).get("id")}) as root:
         say("think")
-        known, facts = series_facts(data), decision_facts(current) | {"past_decisions": history or []}
+        known, facts = series_facts(data), decision_facts(current) | {"about_this_tool": TOOL, "past_decisions": history or []}
         messages = [{"role": "system", "content": SORT.replace("@TODAY", str(pd.Timestamp.now(N.TZ).date()))},
                     {"role": "user", "content": f"Series: {json.dumps(known)}\n\nFacts about the page: {json.dumps(facts, ensure_ascii=False)}\n\nSentence:\n{text}"}]
         out = {"do": "answer", "text": "Je n'ai pas de réponse prouvée à ça. Essaie de le dire autrement."}
@@ -184,6 +194,8 @@ def run(text: str, current: dict | None, data: Store, log, tracer, llm=None, rea
                     if do == "note" and not current:
                         out = {"do": "answer", "text": "Il n'y a pas de décision à l'écran. Demande d'abord une prévision."}
                     else:
+                        if current and a.get("series") == current["spec"]["series_sql"]:  # the same thing costs the same, unless they say so
+                            a |= {k: current["spec"][k] for k in ("cost_under", "cost_over") if a.get(k) is None and current["spec"].get(k)}
                         spec = current["spec"] if do == "note" else _spec(a, known)
                         if do == "decide" and a.get("only"):
                             from . import intake
@@ -195,7 +207,7 @@ def run(text: str, current: dict | None, data: Store, log, tracer, llm=None, rea
                         data.close()  # one embedded ClickHouse at a time: the proposal is written in the other one
                         r = D.propose(log, spec, tracer, llm, allow_untraced, y, text if do == "note" else "",
                                       current["id"] if do == "note" else "", reader, say)
-                        out = {"do": "proposed", "id": r["id"]} if r["status"] == "proposed" else {"do": "answer", "text": "L'agent n'a pas trouvé de proposition valable. Réessaie."}
+                        out = {"do": "proposed", "id": r["id"]} if r["status"] == "proposed" else {"do": "answer", "text": "Je n'ai pas réussi. Redis-le avec une durée, par exemple : « pour les 7 prochains jours »."}
                 else:
                     raise ValueError("unknown action")
                 break

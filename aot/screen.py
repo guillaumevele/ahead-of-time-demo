@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import urllib.parse
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Iterator
@@ -179,6 +180,16 @@ def mark(trace_id: str | None, event: str, reason: str) -> None:
         pass
 
 
+def again(db: Path | str, action_id: str, operator: str) -> str:
+    """A person changes their mind after a refusal: the same proposal comes back, under a new id. The refusal stays in the log."""
+    with _DB, Store.brief(db) as store:
+        if store.status(action_id) != "rejected":
+            raise approval.ApprovalError("only a refused proposal can come back")
+        new = uuid.uuid4().hex[:8]
+        store.log_event(new, "proposed", f"human:{operator[:60] or 'someone'}", store.proposal(action_id) | {"again": action_id})
+    return new
+
+
 def decide(db: Path | str, body: dict, receipts: Path | None = None) -> dict:
     """Record the person's decision; an approval is followed by the dry run, and nothing else."""
     action_id, verdict = str(body.get("id", "")), body.get("verdict")
@@ -249,7 +260,7 @@ class _Handler(BaseHTTPRequestHandler):
         if origin not in self.server.hosts or self.headers.get("Content-Type") != "application/json":
             return self._json(403, {"error": "a decision must come from the page itself"})
         length = int(self.headers.get("Content-Length") or 0)
-        if self.path not in ("/api/decide", "/api/ask", "/api/memo", "/api/key", "/api/hold", "/api/app", "/api/project") or not 0 < length <= MAX_BODY:
+        if self.path not in ("/api/decide", "/api/ask", "/api/memo", "/api/key", "/api/hold", "/api/app", "/api/project", "/api/again") or not 0 < length <= MAX_BODY:
             return self._json(404, {"error": "not found"})
         try:
             body = json.loads(self.rfile.read(length))
@@ -267,9 +278,14 @@ class _Handler(BaseHTTPRequestHandler):
             if (action_id and not action_id.isalnum()) or not 0 < len(text) <= MAX_TEXT:
                 return self._json(400, {"error": "a sentence is required"})
             return self._agent(["ask", *([action_id] if action_id else [])], text)
-        if self.path in ("/api/hold", "/api/app", "/api/project"):
+        if self.path in ("/api/hold", "/api/app", "/api/project", "/api/again"):
             if not self._mine():
                 return self._json(403, {"error": "open the page from the address of the terminal"})
+            if self.path == "/api/again":
+                try:
+                    return self._json(200, {"id": again(self.server.db, str(body.get("id")), str(body.get("operator", "")))})
+                except approval.ApprovalError as err:
+                    return self._json(409, {"error": str(err)})
             if self.path == "/api/project":
                 return self._json(200, project(body))
             return self._json(200, {"hold": self.server.holds.start(str(body.get("id")))} if self.path == "/api/hold" else self.server.app.start())

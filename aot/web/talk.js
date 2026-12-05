@@ -83,21 +83,28 @@ const another = (what) => {
   return en ? `How many ${what} for the next ${s < DAY ? "24 hours" : s < 6 * DAY ? "7 days" : "4 weeks"}?` : `Combien de ${what} prévoir pour les ${s < DAY ? "24 prochaines heures" : s < 6 * DAY ? "7 prochains jours" : "4 prochaines semaines"} ?`;
 };
 
+/* After a refusal, the same proposal can come back. */
+async function backAgain(p) {
+  try { const [r, d] = await api("/api/again", { id: p.id, operator: state.operator || "" }); if (!r.ok) throw new Error(); await load(); state.list.forEach((q) => state.seen.add(q.id)); show(state.list.find((q) => q.id === d.id), true); parole("Elle est de nouveau à décider."); ideas(); }
+  catch { parole("Je n'ai pas pu la remettre. Ouvre la page depuis le Mac."); }
+}
+
 /* What can be said now, from what is on the page. */
 function ideas() {
   const p = current(), box = $("idees"), out = document.body.dataset.vue === "memo" ? ["Que faut-il retenir ?"] : [];
   if (Ronron.busy) return box.replaceChildren();
   if (!out.length && p?.kind === "quantity" && p.status === "proposed") {
     if (!p.context && /paris_bike|croissants/.test(p.spec.series_sql)) out.push("Demain c'est férié.");
-    else if (p.spec.cost_under === p.spec.cost_over) out.push("En manquer coûte 5 fois plus.");
-    if (p.spec.parts) out.push(`Et pour ${p.spec.parts[0]} ?`);
+    else if (p.spec.cost_under === p.spec.cost_over) out.push("En manquer, c'est pire.", "En avoir trop, c'est pire.");
+    if (p.spec.parts && out.length < 2) out.push(`Et pour ${p.spec.parts[0]} ?`);
     if (p.spec.others && out.length < 2) out.push(`Et ${p.spec.others[0]} ?`);
     if (out.length < 2 && document.body.dataset.vue === "decider") out.push(`Pourquoi ${num(p.value)} ?`);
   }
+  if (p?.status === "rejected") out.push("Changer d'avis");
   if (out.length < 2 && p?.kind === "quantity" && p.chart.step_seconds < DAY) out.push(`Combien ${/^[aeiouyhéèêâîô]/i.test(p.spec.unit) ? "d'" : "de "}${p.spec.unit} dans les 7 prochains jours ?`);
   box.replaceChildren(...out.map((t) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = t; b.onclick = () => (/^(Pourquoi|Why) /.test(t) ? tab("pourquoi") : say(p?.spec.others?.some((o) => t === `Et ${o} ?`) ? another(t.slice(3, -2)) : b.textContent)); // its steps are already here
+    b.type = "button"; b.textContent = t; b.onclick = () => (t === "Changer d'avis" ? backAgain(p) : /^(Pourquoi|Why) /.test(t) ? tab("pourquoi") : say(p?.spec.others?.some((o) => t === `Et ${o} ?`) ? another(t.slice(3, -2)) : b.textContent)); // its steps are already here
     return b;
   }));
 }
