@@ -22,14 +22,29 @@ Everything here was prepared before the event, over several days. Read
 ```bash
 git clone https://github.com/guillaumevele/ahead-of-time-demo.git && cd ahead-of-time-demo
 uv sync                                    # installs everything (https://docs.astral.sh/uv/)
-uv run python scripts/make_example.py      # the invented bakeries, so the screen has something to show
 export MISTRAL_API_KEY=...                 # your own key; Langfuse keys too, see .env.example
+uv run python scripts/demo.py              # the invented bakeries and a first decision (two minutes)
 uv run python -m aot screen                # opens the decision screen at http://127.0.0.1:18770
 ```
 
 The screen prints a 6-digit code in the terminal: it is the only way to say yes. The page is in
 French; `AOT_LANG=en` in front of the last command shows it in English. Timestral's weights
 (837 MB) download on the first forecast.
+
+## Built on the day (5 December)
+
+Everything else in this repository was prepared before the event.
+
+- **Every forecast lands in ClickHouse** (rule 2). `aot.forecasts` keeps one row per future step and
+  quantile level, with `made_at`, the model, its size (`123M`) and its weights revision. Each decision
+  stores two forecasts under its id: `timestral`, the model's own output, and `final`, what the agent
+  was shown after the backtest's spread and the team's message. Both writes are steps of the Langfuse
+  trace (`clickhouse.store_forecast`).
+
+```sql
+SELECT forecast_id, stage, model_size, min(made_at), countDistinct(step) AS steps
+FROM aot.forecasts GROUP BY forecast_id, stage, model_size
+```
 
 ## Backtest
 
