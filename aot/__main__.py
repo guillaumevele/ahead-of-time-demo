@@ -18,12 +18,17 @@ from .store import DEFAULT_DB_PATH, MORE_SERIES, SERIES, Store, regular_series
 
 
 class _Log:
-    """The only thing a proposal writes: one event, in a short-lived connection."""
+    """What a proposal writes: its events and its forecasts, each in a short-lived connection."""
 
     @staticmethod
     def log_event(*args) -> None:
         with Store.brief() as store:
             store.log_event(*args)
+
+    @staticmethod
+    def log_forecast(*args, **kw) -> None:
+        with Store.brief() as store:
+            store.log_forecast(*args, **kw)
 
 
 def _data() -> Store:

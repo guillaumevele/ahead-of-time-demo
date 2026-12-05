@@ -153,6 +153,22 @@ def forecast_table(y: pd.Series, horizon: int, levels=(0.1, 0.5, 0.9), extra_lev
     return table
 
 
+def keep_forecast(store, tracer: Tracer, forecast_id: str, spec: dict, y: pd.Series, fc: F.QuantileForecast, stage: str) -> None:
+    """Every forecast lands in ClickHouse (aot.forecasts) with when it was made and which model size made it.
+    A store that cannot keep forecasts (a test double) is skipped; a busy database is noted in the trace, not fatal."""
+    keep = getattr(store, "log_forecast", None)
+    if keep is None:
+        return
+    step = y.index[1] - y.index[0]
+    times = pd.date_range(y.index[-1] + step, periods=len(fc.quantiles), freq=step)
+    with tracer.observe("tool", "clickhouse.store_forecast", input={"forecast_id": forecast_id, "stage": stage, "table": "aot.forecasts"}) as obs:
+        try:
+            keep(forecast_id, spec["name"], times, fc.levels, fc.quantiles, stage, F.MODEL_ID, F.MODEL_REVISION)
+            obs.update(output={"rows": len(times) * len(fc.levels)})
+        except Exception as exc:  # the decision goes on; the trace says the forecast was not kept
+            obs.update(output={"not_kept": f"{type(exc).__name__}: {str(exc)[:200]}"})
+
+
 def _nearest_col(table: pd.DataFrame, level: float) -> str:
     cols = [c for c in table.columns if c.startswith("q")]
     return min(cols, key=lambda c: abs(int(c[1:]) / 100 - level))
@@ -314,6 +330,7 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
             fc = F.timestral_forecast(y.to_numpy(), spec["horizon"])
             table = forecast_table(y, spec["horizon"], extra_level=extra, fc=fc)
             obs.update(output=table.to_dict("records"))
+        keep_forecast(store, tracer, action_id, spec, y, fc, "timestral")
         with tracer.observe("tool", "backtest", input={"horizon": spec["horizon"]}) as obs:
             whole = spec["kind"] == "quantity" and spec["aggregate"] == "sum"
             tested = unseen.score(y, spec["horizon"], costs=(spec["cost_under"], spec["cost_over"]) if whole else None)  # same data, hidden periods
@@ -341,6 +358,7 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
                 obs.update(output=context)
             told = (f"\n\nThe team reported: \"{context['quote']}\" ({context['kind']}, {context['date']}). The forecast below already "
                     f"includes its measured effect (x{context['factor']} over {len(context['past'])} comparable days): do not apply it again.")
+        keep_forecast(store, tracer, action_id, spec, y, fc, "final")
         messages = [
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": _brief(spec) + told + "\n\nForecast:\n" + table.to_csv(index=False)},
