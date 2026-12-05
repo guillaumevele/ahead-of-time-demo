@@ -40,6 +40,8 @@ def agent(*args: str, text: str = "") -> str:
 if subprocess.run(["pgrep", "-f", "aot screen"], capture_output=True).stdout:
     sys.exit("Arrête d'abord l'écran (Ctrl+C dans son terminal).")
 aside()
+sources.KIT.mkdir(parents=True, exist_ok=True)
+shutil.copy(ROOT / "data" / "croissants_exemple.source.json", sources.KIT)  # the invented bakeries
 if "--new" in sys.argv or not START.exists():
     spec = str(ROOT / "specs" / "croissants.toml")
     first = agent("propose", "--spec", spec).rsplit(" ", 1)[-1].strip()

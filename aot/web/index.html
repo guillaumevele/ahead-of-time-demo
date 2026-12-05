@@ -13,6 +13,7 @@
 <script src="why.js" defer></script>
 <script src="figures.js" defer></script>
 <script src="data.js" defer></script>
+<script src="share.js" defer></script>
 <script src="project.js" defer></script>
 <script src="en.js" defer></script>
 </head>
@@ -77,6 +78,15 @@
 </section>
 
 <section id="memo" aria-label="Chiffres" hidden>
+  <div id="partage" hidden>
+    <h1 id="partage-titre"></h1>
+    <div id="partage-suite">
+      <label id="combien"><span>On en a</span> <strong id="a-partager"></strong><input type="range" id="total" aria-label="Le total à partager"></label>
+      <svg id="tours" aria-hidden="true"></svg>
+      <ul id="lieux"></ul>
+      <p><span id="chance"></span> <button type="button" class="lien" id="comme-propose">Revenir à la proposition</button></p>
+    </div>
+  </div>
   <div id="chiffres">
     <h1 id="trois-titre"></h1>
     <svg id="piles" role="img"></svg>

@@ -260,7 +260,7 @@ class _Handler(BaseHTTPRequestHandler):
         if origin not in self.server.hosts or self.headers.get("Content-Type") != "application/json":
             return self._json(403, {"error": "a decision must come from the page itself"})
         length = int(self.headers.get("Content-Length") or 0)
-        if self.path not in ("/api/decide", "/api/ask", "/api/memo", "/api/key", "/api/hold", "/api/app", "/api/project", "/api/again") or not 0 < length <= MAX_BODY:
+        if self.path not in ("/api/decide", "/api/ask", "/api/memo", "/api/key", "/api/hold", "/api/app", "/api/project", "/api/again", "/api/share") or not 0 < length <= MAX_BODY:
             return self._json(404, {"error": "not found"})
         try:
             body = json.loads(self.rfile.read(length))
@@ -270,6 +270,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "not a JSON object"})
         if self.path == "/api/memo":
             return self._agent(["memo"])
+        if self.path == "/api/share" and str(body.get("id", "")).isalnum():
+            return self._agent(["share", str(body["id"])])
         keys, purpose = self.server.keys, f"{body.get('verdict')} {body.get('id')}"
         if self.path == "/api/key":
             return self._json(200, keys.ask("add" if body.get("add") else purpose))

@@ -1,0 +1,2 @@
+{"name": "croissants_exemple", "file": "data/croissants_exemple.csv", "time": "date", "value": "croissants", "step": "hour", "agg": "sum", "tz": "Europe/Paris", "empty": "zero",
+ "about": "croissants vendus dans cinq boulangeries inventées", "unit": "croissants", "parts": {"boutique": ["Opéra", "Bastille", "Belleville", "Montmartre", "Vaugirard"]}}

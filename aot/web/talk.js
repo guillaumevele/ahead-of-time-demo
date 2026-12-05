@@ -49,7 +49,7 @@ function tab(name) {
   $("scene").hidden = name !== "decider"; $("memo").hidden = name !== "memo"; $("raisons").hidden = name !== "pourquoi";
   if (name === "pourquoi") why();
   ideas();
-  if (name === "memo") figures();
+  if (name === "memo") { figures(); share(current()); }
   const bikes = !!current()?.spec.series_sql.includes("paris_bike"); for (const id of ["lecons", "histoires", "rejoues"]) $(id).hidden = !bikes; // these lessons are about the bikes of the example
   if (name === "memo" && bikes) remember();
 }

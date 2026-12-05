@@ -95,6 +95,27 @@ def _add(args) -> int:
     return 0
 
 
+def _share(args) -> int:
+    """One total, several places: what each part may need. Same output as `ask`."""
+    from . import screen, share
+
+    def line(o: dict) -> None:
+        print(json.dumps(o, ensure_ascii=False), flush=True)
+
+    p = next((p for p in screen.proposals(DEFAULT_DB_PATH, replaced=True) if p["id"] == args.id), None)
+    tracer = tracing.from_env(lambda s: line({"done" if "ms" in s else "doing": s}))
+    try:
+        tracing.require(tracer, args.allow_untraced)
+        with tracer.observe("agent", "share", input={"id": args.id}) as root:
+            out = share.split(p or {}, tracer)
+            root.update(output={"parts": len(out["parts"])})
+        tracer.flush()
+        line({"end": {"do": "share", **out}})
+    except (KeyError, ValueError, OSError, tracing.UntracedRunError) as err:
+        line({"end": {"do": "answer", "text": str(err)[:300] if isinstance(err, ValueError) else "Je ne peux pas répartir cette décision."}})
+    return 0
+
+
 def _memo(args) -> int:
     """How each decision was made, what happened, and three lessons."""
     from . import memo, screen
@@ -181,7 +202,7 @@ def _ready() -> int:
     if not line:  # the screen closed
         return 0
     order = json.loads(line)
-    if order["args"][0] not in ("ask", "add", "memo"):
+    if order["args"][0] not in ("ask", "add", "memo", "share"):
         return 2
     sys.stdin, sys.argv = io.StringIO(order["text"]), ["aot", *order["args"]]
     return main()
@@ -202,6 +223,9 @@ def main() -> int:
     d = sub.add_parser("add", help="new data and the first decision on them: a file, or a ClickHouse query on stdin")
     d.add_argument("file", nargs="?")
     d.add_argument("--allow-untraced", action="store_true")
+    q = sub.add_parser("share", help="one total, several places: how much for each")
+    q.add_argument("id")
+    q.add_argument("--allow-untraced", action="store_true")
     sub.add_parser("ready", help="wait for one order from the screen, everything loaded")
     sub.add_parser("memo", help="how each decision was made, what happened, and what to remember")
     r = sub.add_parser("review", help="human decision on a proposal (interactive terminal only)")
@@ -218,8 +242,8 @@ def main() -> int:
         return _propose(args)
     if args.cmd == "ready":
         return _ready()
-    if args.cmd in ("ask", "add", "memo"):
-        return {"ask": _ask, "add": _add, "memo": _memo}[args.cmd](args)
+    if args.cmd in ("ask", "add", "memo", "share"):
+        return {"ask": _ask, "add": _add, "memo": _memo, "share": _share}[args.cmd](args)
     if args.cmd == "review":
         return _review(args.id)
     if args.cmd == "screen":
