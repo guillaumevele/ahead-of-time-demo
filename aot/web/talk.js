@@ -88,7 +88,7 @@ function ideas() {
   const p = current(), box = $("idees"), out = document.body.dataset.vue === "memo" ? ["Que faut-il retenir ?"] : [];
   if (Ronron.busy) return box.replaceChildren();
   if (!out.length && p?.kind === "quantity" && p.status === "proposed") {
-    if (!p.context && p.spec.series_sql.includes("paris_bike")) out.push("Demain c'est férié.");
+    if (!p.context && /paris_bike|croissants/.test(p.spec.series_sql)) out.push("Demain c'est férié.");
     else if (p.spec.cost_under === p.spec.cost_over) out.push("En manquer coûte 5 fois plus.");
     if (p.spec.parts) out.push(`Et pour ${p.spec.parts[0]} ?`);
     if (p.spec.others && out.length < 2) out.push(`Et ${p.spec.others[0]} ?`);
@@ -137,7 +137,6 @@ $("phrase").addEventListener("keydown", (e) => {
 /* ---------- new data: a file dropped anywhere, or chosen ---------- */
 
 const take = (file) => { if (file) say(file.name, file); };
-$("ajouter").addEventListener("click", () => $("fichier").click());
 $("fichier").addEventListener("change", (e) => { take(e.target.files[0]); e.target.value = ""; });
 addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); $("depot").hidden = false; } });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("depot").hidden = true; });

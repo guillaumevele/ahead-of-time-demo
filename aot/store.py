@@ -27,7 +27,8 @@ SERIES = {
     "paris_bike": (ROOT / "data" / "paris_bike_sebastopol_sn_snapshot.csv", "date", "sum_counts", 1),
 }
 # Kept apart from SERIES, which the preregistered backtest goes through.
-MORE_SERIES = {"paris_bike_year": (ROOT / "data" / "paris_bike_sebastopol_sn_year.csv", "date", "sum_counts", 1)}
+MORE_SERIES = {"paris_bike_year": (ROOT / "data" / "paris_bike_sebastopol_sn_year.csv", "date", "sum_counts", 1),
+               "croissants_exemple": (ROOT / "data" / "croissants_exemple.csv", "date", "croissants", 1)}  # invented, for the demo
 GRID_START, GRID_END = "2026-09-01 00:00:00", "2026-11-19 00:00:00"  # UTC, end exclusive
 DEFAULT_DB_PATH = ROOT / ".chdb"
 
@@ -36,8 +37,9 @@ EVENTS = ("proposed", "invalid", "approved", "rejected", "executed_dry_run")
 
 # What each series counts, for a person and for the agent. Sources of the team: "about" in sources.toml.
 ABOUT = {"fr_load": "électricité consommée en France, en MW", "paris_bike": "vélos au compteur Sébastopol à Paris, trois mois",
-         "paris_bike_year": "vélos au compteur Sébastopol à Paris, treize mois, la plus récente"}
-UNITS = {"fr_load": "MW", "paris_bike": "passages", "paris_bike_year": "passages"}
+         "paris_bike_year": "vélos au compteur Sébastopol à Paris, treize mois, la plus récente",
+         "croissants_exemple": "croissants vendus par heure dans une boulangerie inventée"}
+UNITS = {"fr_load": "MW", "paris_bike": "passages", "paris_bike_year": "passages", "croissants_exemple": "croissants"}
 MAX_POINTS = 24 * 400
 _SERIES_NAME = re.compile(r"[A-Za-z0-9_-]+")
 # Anything that reaches outside aot.raw, or that could lift the limits set around a query.

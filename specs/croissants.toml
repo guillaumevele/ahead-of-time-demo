@@ -1,0 +1,12 @@
+# L'exemple de la démo : une boulangerie inventée. Tout le monde comprend la décision, et ce que coûte une erreur.
+# Les données s'arrêtent la veille au soir du mercredi 11 novembre. Écris ensuite « Demain c'est férié. »
+name = "croissants"
+question = "Combien de croissants préparer pour les 24 prochaines heures ?"
+series_sql = "croissants_exemple"
+horizon = 24
+unit = "croissants"
+kind = "quantity"
+cost_under = 3
+cost_over = 1
+aggregate = "sum"
+action = "préparer {value} croissants"

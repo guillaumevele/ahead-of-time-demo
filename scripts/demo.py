@@ -41,7 +41,7 @@ if subprocess.run(["pgrep", "-f", "aot screen"], capture_output=True).stdout:
     sys.exit("Arrête d'abord l'écran (Ctrl+C dans son terminal).")
 aside()
 if "--new" in sys.argv or not START.exists():
-    spec = str(ROOT / "specs" / "velo-jour-ferie.toml")
+    spec = str(ROOT / "specs" / "croissants.toml")
     first = agent("propose", "--spec", spec).rsplit(" ", 1)[-1].strip()
     print("sans le message :", first, flush=True)
     said = agent("ask", first, text="Tomorrow is a public holiday." if os.environ.get("AOT_LANG") == "en" else "Demain c'est férié.")

@@ -29,3 +29,6 @@ de la Voirie et des Déplacements.
 
 `events.csv` lists the French public holidays from 2018 to 2027 (date, kind, label), from
 https://calendrier.api.gouv.fr/jours-feries/, under the Licence Ouverte v2.0 (Etalab).
+
+`croissants_exemple.csv` is invented: the bakery of the demo, written by `scripts/make_example.py`. Never
+present its results as real ones.

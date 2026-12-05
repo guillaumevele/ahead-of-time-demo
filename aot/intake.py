@@ -215,6 +215,11 @@ def add(origin: dict, name: str, reader=None, tracer=None) -> tuple[dict, dict]:
         path = sources.KIT / f"{source['name']}{'' if origin.get('cloud_sql') else '_lu'}.csv"
         df.to_csv(path, index=False)
         origin = {"file": str(path)} | ({"from_query": origin["cloud_sql"]} if origin.get("cloud_sql") else {})
+    if tracer:  # what was understood, for a person to check
+        keep = [source["time"], source["value"], *[c for c in df.columns if c not in (source["time"], source["value"], ROWS)]][:5]
+        with tracer.observe("tool", "data.read", input={"name": name}) as obs:
+            obs.update(output={"rows": len(df), "time": source["time"], "value": source["value"], "step": source["step"], "unit": source["unit"],
+                               "about": source["about"], "head": json.loads(df[keep].tail(5).to_json(orient="split", date_format="iso", index=False))})
     source = sources.check_source(source | origin)
     (sources.KIT / f"{source['name']}.source.json").write_text(json.dumps(source, ensure_ascii=False, indent=1), encoding="utf-8")
     return source, spec

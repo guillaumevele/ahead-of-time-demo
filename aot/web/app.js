@@ -42,7 +42,7 @@ function question(p, d) {
   const part = p.spec.part;
   if (part) return `${part}\u00a0: ${question({ ...p, spec: {}, subject: p.subject[0].toLowerCase() + p.subject.slice(1) }, d)}`;
   if (d.times[0].getTime() + p.chart.step_seconds * 1000 > Date.now()) return p.subject;
-  const when = d.span.startsWith("du ") ? d.span : `le ${d.span}`;
+  const when = d.span;
   return p.subject.replace(/(for|over|in|during)? ?the next \d+ (hours|days|weeks)/i, when).replace(/\s*(pour|sur|dans|des|pendant)?\s*(les)?\s*(\d+\s+prochaine?s|prochaine?s(\s+\d+)?)\s+(jours|heures|semaines)/i, ` ${when}`);
 }
 
@@ -446,7 +446,8 @@ function known(p) {
 /* The decision is as large as its place allows. */
 function fit() {
   const el = $("chiffre"), scene = $("scene"), cols = +el.dataset.cols;
-  const room = (parseFloat(css("--place")) / 100) * scene.clientWidth, tall = (parseFloat(css("--haut")) / 100) * scene.clientHeight;
+  const room = (parseFloat(css("--place")) / 100) * scene.clientWidth, free = 0.455 * scene.clientHeight - document.querySelector("main header").offsetHeight - 8;
+  const tall = Math.min((parseFloat(css("--haut")) / 100) * scene.clientHeight, cols ? free : free * 1.4); // never over the question
   if (cols) { el.style.fontSize = `${Math.max(2, Math.floor(Math.min(room / cols, tall / ROWS))) * ROWS}px`; return; } // whole squares
   el.style.paddingBottom = /[gjpqy]/.test(el.dataset.text) ? ".2em" : ""; // the line passes under the letters
   el.style.fontSize = "100px";
@@ -454,14 +455,12 @@ function fit() {
 }
 
 function ticks(m) {
-  const el = $("temps"); el.replaceChildren();
-  const daily = m.p.chart.step_seconds >= DAY, every = daily ? Math.ceil(m.H / 7) : Math.ceil(m.H / (narrow.matches ? 4 : 8));
-  const x1 = m.mode === "slot" ? 100 : narrow.matches ? 68 : 70;
-  for (let h = 0; h < m.H; h += every) {
-    const s = document.createElement("span");
-    s.textContent = daily ? m.d.tick.format(m.d.times[h]).slice(0, narrow.matches ? 1 : 20) : m.d.hour(m.d.times[h]);
-    s.style.left = `max(1.5em, ${((h + 0.5) / m.H) * x1}%)`; el.append(s);
-  }
+  const el = $("temps"), step = m.p.chart.step_seconds, x1 = m.mode === "slot" ? 100 : narrow.matches ? 68 : 70, add = (h, words, left) => { const s = document.createElement("span"); s.textContent = words; s.style.left = left || `max(1.5em, ${((h + 0.5) / m.H) * x1}%)`; if (left) s.className = "fil"; el.append(s); };
+  el.replaceChildren();
+  if (step >= DAY) { const every = Math.ceil(m.H / 7); for (let h = 0; h < m.H; h += every) add(h, m.d.tick.format(m.d.times[h]).slice(0, narrow.matches ? 1 : 20)); return; }
+  const every = m.H > 48 ? 24 : 6, marks = m.d.times.map((t, h) => [h, parseInt(m.d.hour(t), 10)]).filter(([, hour]) => hour % every === 0 && Number.isFinite(hour));
+  if (!narrow.matches && (marks.find(([h]) => h > 0)?.[0] ?? 9) / m.H > 0.2) add(0, "Au fil de la journée", "0.75em"); // says what the width is
+  for (const [h, hour] of marks) if (h > 0 || el.children.length === 0) add(h, hour === 12 ? "midi" : hour === 0 ? "minuit" : m.d.hour(m.d.times[h]));
 }
 
 /* ---------- screens ---------- */
@@ -484,6 +483,7 @@ function show(p, enter = false) {
   state.verdict = p.status === "proposed" ? null : p.status === "rejected" ? "refus" : "fait";
   body.dataset.state = state.verdict || "question"; body.dataset.mode = m.mode;
   text("question", question(p, d));
+  $("exemple").hidden = !/exemple/.test(p.spec.series_sql);
   if (document.body.dataset.vue === "pourquoi") why(); if (document.body.dataset.vue === "memo") tab("memo");
   if (m.mode === "slot") {
     const s = d.times[m.value], e = new Date(s.getTime() + m.len * p.chart.step_seconds * 1000);
