@@ -287,3 +287,7 @@ body[data-state="fait"] #coche { stroke: var(--suffit-loin); }
 
 .sujets { display: grid; gap: .4em; } .sujets button { display: flex; justify-content: space-between; gap: 1em; background: #eef1fb; border-radius: 8px; padding: .7em .9em; } .sujets button:hover { background: #dfe4f8; } .sujets span { color: #4c5577; }
 .sujets strong { white-space: nowrap; } .sujets span { text-align: right; }
+
+#preuve { padding-bottom: 0; } #preuve .qui { margin: 0; } #preuve h2 { line-height: 1.12; text-wrap: balance; margin-bottom: .1em; }
+#preuve .donc { position: sticky; bottom: 0; margin: .6em -1.4em 0; padding: .8em 1.4em .95em; background: #2338d9; color: #fff; font-size: 1.22em; font-weight: 750; letter-spacing: -.018em; line-height: 1.25; text-wrap: balance; margin-inline: calc(-1.4em / 1.22); padding-inline: calc(1.4em / 1.22); }
+#preuve summary { cursor: pointer; font-weight: 600; color: #4c5577; } #preuve details[open] summary { margin-bottom: .5em; }
