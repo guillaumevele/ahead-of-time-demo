@@ -160,7 +160,10 @@ def agent(args: list[str], text: str = "") -> Iterator[dict]:
         p.kill()
         p.wait()
         if keep:
-            _waiting.append(_spawn(["ready"]))
+            try:
+                _waiting.append(_spawn(["ready"]))
+            except OSError:  # the next question will just start an agent itself
+                pass
 
 
 def mark(trace_id: str | None, event: str, reason: str) -> None:
