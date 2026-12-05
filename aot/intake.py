@@ -10,12 +10,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import time as clock
 import warnings
 from pathlib import Path
 
 import pandas as pd
 
-from . import ask, sources, unseen
+from . import ask, condense, sources, tracing, unseen
 from .tidy import ROWS, count_rows, records, tidy
 from .store import MAX_POINTS, Store, regular_series
 
@@ -125,7 +126,7 @@ def explore(df: pd.DataFrame, probe: dict, values: list[str], step: str) -> list
 def describe(df: pd.DataFrame, name: str, reader=None, tracer=None) -> tuple[dict, dict]:
     """The source (how to read these data) and the first decision."""
     time = time_column(df)
-    if count_rows(df, time):
+    if ROWS not in df and count_rows(df, time):
         df[ROWS] = 1
     values = value_columns(df)
     probe = {"name": slug(name), "time": time, "value": values[0], "tz": "Europe/Paris"}
@@ -193,25 +194,48 @@ def also(df: pd.DataFrame, probe: dict, column: str, name: str) -> str:
     return told
 
 
+def summary(run, where: str, tracer) -> pd.DataFrame | None:
+    """Millions of rows become one row per hour, added up by ClickHouse. None: read them the usual way."""
+    try:
+        found = condense.query(run, where, time_column, value_columns, guess)
+    except (ValueError, RuntimeError):
+        return None
+    if not found:
+        return None
+    sql, rows = found
+    with (tracer or tracing.Tracer(None)).observe("tool", "clickhouse.condense", input={"sql": sql}) as obs:
+        start = clock.monotonic()
+        df = run(sql)
+        obs.update(output={"sql": sql, "rows": rows, "kept": len(df), "query_ms": round((clock.monotonic() - start) * 1000)})
+    return df
+
+
 def add(origin: dict, name: str, reader=None, tracer=None) -> tuple[dict, dict]:
     """Reads the data once, writes their description in data/kit/. `origin` is {"file": path} or {"cloud_sql": query}."""
     with_name = origin | {"name": slug(name)}
+    big = None
     if origin.get("file"):
         store = Store()
         try:
-            df = sources._read_file(store, with_name)
+            if where := condense.table(Path(origin["file"])):
+                big = summary(lambda sql: store.session.query(sql, "DataFrame"), where, tracer)
+            df = sources._read_file(store, with_name) if big is None else big
         finally:
             store.close()
     else:
-        df = sources._read_cloud(with_name)
-    raw, inside = df, records(Path(origin["file"])) if origin.get("file") else None
+        run = lambda sql: sources._read_cloud(with_name | {"cloud_sql": sql})  # noqa: E731
+        inner = f"({origin['cloud_sql']})"
+        if int(run(f"SELECT count() AS n FROM {inner}").n[0]) > 200_000:
+            big = summary(run, inner, tracer)
+        df = run(origin["cloud_sql"]) if big is None else big
+    raw, inside = df, records(Path(origin["file"])) if origin.get("file") and big is None else None
     df = tidy(df if inside is None else inside)
     if changed := df is not raw:
         df = df.copy()
     n = len(df.columns)
     source, spec = describe(df, name, reader, tracer)
     sources.KIT.mkdir(parents=True, exist_ok=True)
-    if origin.get("cloud_sql") or changed or len(df.columns) > n:  # kept as it was understood; a query is not sent again
+    if origin.get("cloud_sql") or changed or big is not None or len(df.columns) > n:  # kept as it was understood; a query is not sent again
         path = sources.KIT / f"{source['name']}{'' if origin.get('cloud_sql') else '_lu'}.csv"
         df.to_csv(path, index=False)
         origin = {"file": str(path)} | ({"from_query": origin["cloud_sql"]} if origin.get("cloud_sql") else {})

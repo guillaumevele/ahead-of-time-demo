@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aot import forecast as F, intake, sources, tidy, unseen
+from aot import condense, forecast as F, intake, sources, tidy, unseen
 from aot.store import Store
 
 
@@ -130,3 +130,21 @@ def test_too_little_data_says_so(kit):
     pd.DataFrame({"date": pd.date_range("2026-11-01", periods=12), "n": range(12)}).to_csv(kit / "c.csv", index=False)
     with pytest.raises(ValueError, match="12 jours"):
         intake.add({"file": str(kit / "c.csv")}, "c", lambda m: "{}")
+
+
+@pytest.mark.parametrize("kind", ["parquet", "csv", "epoch.csv"])
+def test_a_big_file_is_summed_up_by_clickhouse_and_gives_the_same_series(kit, monkeypatch, kind):
+    t = pd.date_range("2026-10-26", "2026-11-20 10:20", freq="5min")  # after the change of hour, which the usual way leaves out
+    df = pd.DataFrame({"created_at": t, "shop": np.where(np.arange(len(t)) % 2, "Lyon", "Paris"), "amount": np.arange(len(t)) % 7 + 0.5})
+    if kind == "epoch.csv":
+        df["created_at"] = t.values.astype("datetime64[s]").astype("int64")
+    path = kit / f"log.{kind.rsplit('.', 1)[-1]}"
+    df.to_parquet(path) if kind == "parquet" else df.to_csv(path, index=False)
+    said = lambda m: json.dumps({"value": "amount", "agg": "sum", "unit": "euros"})  # noqa: E731
+    series = []
+    for big in (0, 10**12):
+        monkeypatch.setattr(condense, "BIG", big)
+        source, _ = intake.add({"file": str(path)}, "log", said)
+        assert source["parts"] == {"shop": ["Lyon", "Paris"]} or source["parts"] == {"shop": ["Paris", "Lyon"]}
+        series.append(sources.to_series(sources._read_file(None, source), source))
+    assert series[0].sum() == pytest.approx(series[1].sum()) and series[0].index[0] == series[1].index[0] and len(series[0]) == len(series[1])

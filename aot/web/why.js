@@ -17,6 +17,10 @@ const WORK = {
     const a = parsed(s.output);
     return [a.do === "note" ? "Il comprend que l'équipe sait quelque chose." : a.do === "decide" ? "Il comprend qu'il faut une nouvelle décision." : "Il cherche la réponse dans les chiffres calculés.", "", [["Sa réponse", pre(s.output)]], "Que veut la personne ?", a.do === "note" ? "Elle sait quelque chose que les chiffres ignorent." : a.do === "decide" ? "Il faut une nouvelle décision." : "Elle pose une question."];
   }],
+  "clickhouse.condense": ["ClickHouse", "Il additionne toutes les lignes.", (s) => {
+    const o = s.output, sql = o.sql.replace(/file\('[^']*'\)/, "ton_fichier").replace(/ (FROM|WHERE|GROUP BY|ORDER BY|AND) /g, "\n$1 ");
+    return [`Il résume ${num(o.rows)} lignes.`, num(o.rows), [["Sa requête", pre(sql)]], `Que disent ces ${num(o.rows)} lignes ?`, `Résumées en ${nf.format(Math.round(o.query_ms / 100) / 10)} s.`.replace("en 0 s", "en moins d'une seconde")];
+  }],
   "data.read": ["Tes données", "Je les lis.", (s) => {
     const o = s.output, table = make("table", "apercu", make("tr", "", ...o.head.columns.map((c, i) => make("th", i < 2 ? "ici" : "", c))), ...o.head.data.map((r) => make("tr", "", ...r.map((v, i) => make("td", i < 2 ? "ici" : "", i === 0 ? String(v).slice(0, 16).replace("T00:00", "").replace("T", " ") : String(v ?? "").slice(0, 18))))));
     return [`${sentence(o.about)}.`, num(o.rows), [[`${num(o.rows)} lignes. Les colonnes que je garde sont en jaune.`, table]], "De quoi parle ce fichier ?", `${sentence(o.unit)}, ${{ hour: "heure par heure", day: "jour par jour", week: "semaine par semaine" }[o.step]}.`];
@@ -101,6 +105,6 @@ function why() {
 function follow(s) {
   if (!live) { live = []; }
   live = [...live.filter((x) => x.n !== s.n), s].sort((a, b) => a.n - b.n);
-  if (["clickhouse.series", "data.explore", "data.read"].includes(s.name) && document.body.dataset.vue !== "pourquoi") tab("pourquoi"); else if (document.body.dataset.vue === "pourquoi") why();
+  if (["clickhouse.series", "data.explore", "data.read", "clickhouse.condense"].includes(s.name) && document.body.dataset.vue !== "pourquoi") tab("pourquoi"); else if (document.body.dataset.vue === "pourquoi") why();
 }
 $("trace").addEventListener("click", () => tab("pourquoi"));
