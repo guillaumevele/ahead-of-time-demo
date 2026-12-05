@@ -32,7 +32,7 @@ const WORK = {
     const t = s.output, mid = t.map((r) => r.q50), all = p?.kind !== "window" && p?.kind !== "threshold" && p?.spec?.aggregate !== "max";
     const total = num(all ? sum(mid) : Math.max(...mid));
     return [all ? "Il dessine mille futurs. Voici celui du milieu." : "Il dessine mille futurs. Voici la pointe du milieu.", total, [["Ce qu'il prévoit, moment par moment", bars(t.map((r) => { const d = new Date(r.time_utc.replace("Z", ":00Z")); return [t.length > 8 && t.length <= 48 ? `${d.getHours()} h` : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" }), r.q50, num(r.q50)]; }), "fines")]],
-      "À quoi ressemblera la suite ?", `Environ ${total}${p ? ` ${p.spec.unit}` : ""}, avant de compter le prix d'une erreur.`];
+      "À quoi ressemblera la suite ?", `Environ ${total}${p ? ` ${p.spec.unit}` : ""}, si on vise le milieu.`];
   }],
   backtest: ["Le test", "Il cache des jours au modèle, puis compare.", (s) => {
     const t = s.output; if (!t) return ["Pas assez d'historique pour tester.", "", [], "Cette prévision est-elle fiable ?", "On ne peut pas encore le dire."];
@@ -48,7 +48,7 @@ const WORK = {
   }],
   "cost.level": ["Le coût", "", (s) => {
     const { cost_under: u, cost_over: o } = s.input, k = Math.round(s.output.level * 100), r = Math.max(u, o) / Math.min(u, o);
-    return [r === 1 ? "Trop ou pas assez coûte pareil : on garde le milieu." : `En ${u > o ? "manquer" : "avoir trop"} coûte ${num(r)} fois plus : on prévoit plus ${u > o ? "large" : "juste"}.`, s.output.value ? num(s.output.value) : `${k} %`, [["Ce que coûte une erreur", bars([["En manquer", u, String(u)], ["En avoir trop", o, String(o)]])], ["Alors on vise cette chance que ça suffise :", make("p", "grand", `${u} ÷ (${u} + ${o}) = ${k} %`)]],
+    return [r === 1 ? "Trop ou pas assez coûte pareil : on garde le milieu." : `En ${u > o ? "manquer" : "avoir trop"} coûte ${num(r)} fois plus : on prévoit plus ${u > o ? "large" : "juste"}.`, s.output.value ? num(s.output.value) : `${k} %`, [["Si on se trompe, ça coûte", bars([["En manquer", u, String(u)], ["En avoir trop", o, String(o)]])], ["Alors on vise cette chance que ça suffise :", make("p", "grand", `${u} ÷ (${u} + ${o}) = ${k} %`)]],
       "Qu'est-ce qui coûte le plus cher ?", `${r === 1 ? "Les deux pareil" : u > o ? "En manquer" : "En avoir trop"}${s.output.value ? `. Alors on prévoit ${num(s.output.value)}` : ""}.`];
   }],
   "mistral.chat": ["Mistral Large 4", "Il pèse tout ça, et choisit.", (s, p) => {
