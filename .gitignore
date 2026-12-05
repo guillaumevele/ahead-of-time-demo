@@ -13,3 +13,6 @@ sources.toml
 data/kit/
 .projects/
 data/medical/
+data/velib/
+data/m5/
+data/routes/
