@@ -13,10 +13,12 @@
 <script src="why.js" defer></script>
 <script src="figures.js" defer></script>
 <script src="data.js" defer></script>
+<script src="project.js" defer></script>
 <script src="en.js" defer></script>
 </head>
 <body data-state="attente" data-vue="decider" data-style="sobre">
 <aside>
+  <strong id="p-nom" hidden></strong>
   <div id="onglets" role="tablist" aria-label="Parties de la page">
     <button type="button" role="tab" data-vue="decider" aria-selected="true">Décider</button>
     <button type="button" role="tab" data-vue="pourquoi" aria-selected="false">Pourquoi</button>
@@ -25,6 +27,7 @@
   <ul id="liste" aria-label="Décisions"></ul>
   <button type="button" id="ajouter">Ajouter des données</button>
   <input type="file" id="fichier" accept=".csv,.tsv,.txt,.parquet,.json,.jsonl,.xlsx,.gz" hidden>
+  <button type="button" id="habiller">Habiller le projet</button>
   <button type="button" id="style">Style graphique</button>
 </aside>
 
@@ -107,6 +110,14 @@
   </div>
   <ul id="arrives"></ul>
   <button type="button" class="capsule" id="d-ferme">Fermer</button>
+</dialog>
+
+<dialog class="feuille" id="projet" aria-labelledby="p-t">
+  <h2 id="p-t" tabindex="-1" autofocus>Donne-lui ton identité</h2>
+  <label class="champ">Nom du projet <input id="p-titre" maxlength="40" autocomplete="off"></label>
+  <div class="rang"><span>Couleur</span><div id="p-couleurs"></div><input type="color" id="p-libre" aria-label="Une autre couleur"></div>
+  <div class="rang"><span>Le chat</span><div id="p-chats"></div></div>
+  <div class="rang fin"><button type="button" class="capsule" id="p-annule">Annuler</button><button type="button" class="capsule plein" id="p-garde">Garder</button></div>
 </dialog>
 
 <p id="depot" hidden>Dépose ton fichier ici</p>

@@ -124,3 +124,13 @@ def test_an_authenticator_code_counts_only_on_a_known_screen(running, monkeypatc
     body = {"id": action_id, "verdict": "approve", "operator": "alice", "how": "app", "code": "123456"}
     assert call(server, "/api/decide", body)[0] == 401
     assert call(server, "/api/proposals")[1]["proposals"][0]["status"] == "proposed"
+
+
+def test_the_look_of_the_project_is_kept_and_only_a_known_screen_changes_it(running, monkeypatch, tmp_path):
+    server, _, _ = running
+    monkeypatch.setattr(screen.intake.sources, "KIT", tmp_path)
+    new = {"name": "La Cantine", "colour": "#0b6b4f", "coat": "noir", "more": "x"}
+    assert call(server, "/api/project", new)[0] == 403
+    assert call(server, "/api/project", new | {"colour": "red;}"}, **{"X-Device": server.device})[1] == {"name": "La Cantine", "coat": "noir"}
+    assert call(server, "/api/project", new, **{"X-Device": server.device})[0] == 200
+    assert call(server, "/api/proposals")[1]["project"] == {"name": "La Cantine", "colour": "#0b6b4f", "coat": "noir"}

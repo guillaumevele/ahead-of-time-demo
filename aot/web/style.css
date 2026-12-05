@@ -1,5 +1,7 @@
 @property --fond { syntax: "<color>"; inherits: true; initial-value: #f5f6fa; }
 
+:root { --marque: #2338d9; --marque-fort: #1b2cb4; --marque-loin: #a9b5fb; } /* the colour of the project, see project.js */
+
 /* One house, two ways to dress it. People speak on paper; yellow is only ever what the team said. */
 body {
   --papier: #fff; --equipe: #ffe066; --encre: #10173a;
@@ -10,23 +12,23 @@ body {
 /* Plain: what a company would open every morning. */
 body[data-style="sobre"] {
   --fond: #f5f6fa; --craie: #10173a; --doux: #565e7d; --voile: #ffe3c7; --voile-fort: #ffd0a1;
-  --accent: #2338d9; --accent-fort: #1b2cb4; --sur-accent: #ffffff; --ligne: #10173a;
-  --suffit: #2338d9; --suffit-loin: #a9b5fb; --manque: #e4590c; --manque-loin: #ffbe85; --eteint: #b4bad0; --creneau: rgb(35 56 217 / .1);
-  --collier: #2338d9; --rond: 0; --chat: 105px;
+  --accent: var(--marque); --accent-fort: var(--marque-fort); --sur-accent: #ffffff; --ligne: #10173a;
+  --suffit: var(--marque); --suffit-loin: var(--marque-loin); --manque: #e4590c; --manque-loin: #ffbe85; --eteint: #b4bad0; --creneau: rgb(35 56 217 / .1);
+  --collier: var(--marque); --rond: 0; --chat: 105px;
   --px: calc(var(--chat) / 15); --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); /* one square of Ronron */
 }
 /* Graphic: everything the machine works out is made of squares. */
 body[data-style="graphique"] {
-  --fond: #1a2fe0; --craie: #fff; --doux: #cfd6ff; --voile: rgb(255 255 255 / .16); --voile-fort: rgb(255 255 255 / .26);
+  --fond: var(--marque); --craie: #fff; --doux: #cfd6ff; --voile: rgb(255 255 255 / .16); --voile-fort: rgb(255 255 255 / .26);
   --accent: #ff8f1f; --accent-fort: #ffa64a; --sur-accent: #0c1440; --ligne: #0c1440;
-  --suffit: #ffffff; --suffit-loin: #7a8eff; --manque: #ff9a2e; --manque-loin: #ffc978; --eteint: #8f9bff; --creneau: rgb(255 154 46 / .34);
+  --suffit: #ffffff; --suffit-loin: var(--marque-loin); --manque: #ff9a2e; --manque-loin: #ffc978; --eteint: var(--marque-loin); --creneau: rgb(255 154 46 / .34);
   --collier: #ffffff; --rond: 0; --chat: 120px;
   --px: calc(var(--chat) / 15); --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); /* one square of Ronron */
 }
 /* Only the yes changes the light: night falls while the other futures go out. */
 body[data-state="fait"][data-vue="decider"] {
   --fond: #060a2c; --craie: #fff; --doux: #aeb8e6; --voile: rgb(255 255 255 / .14); --voile-fort: rgb(255 255 255 / .24); --ligne: #2a3478;
-  --suffit: #ffffff; --suffit-loin: #7a8eff; --manque: #ff9a2e; --manque-loin: #ffc978;
+  --suffit: #ffffff; --suffit-loin: var(--marque-loin); --manque: #ff9a2e; --manque-loin: #ffc978;
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -206,8 +208,8 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 #appui { position: relative; justify-self: center; width: calc(var(--px) * 30); height: calc(var(--px) * 33); display: grid; place-items: center; background: #e8ebfa; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; border-radius: calc(var(--rond) * 2); overflow: hidden; }
 #appui:active { transform: scale(.97); }
 #carres { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(10, 1fr); grid-auto-rows: 1fr; }
-:is(#carres, #pixels) i { padding: 1px; background: content-box transparent; } #carres i { transition: background-color .12s; } #carres i.on { background-color: #b9c3fb; }
-#pixels { position: absolute; inset: 0; } #pixels i { position: absolute; left: 0; top: 0; width: 10%; height: calc(100% / 11); background-color: #2338d9; transition: transform .38s cubic-bezier(.3, 0, .1, 1), background-color .2s; }
+:is(#carres, #pixels) i { padding: 1px; background: content-box transparent; } #carres i { transition: background-color .12s; } #carres i.on { background-color: var(--marque-loin); }
+#pixels { position: absolute; inset: 0; } #pixels i { position: absolute; left: 0; top: 0; width: 10%; height: calc(100% / 11); background-color: var(--marque); transition: transform .38s cubic-bezier(.3, 0, .1, 1), background-color .2s; }
 #reste { position: absolute; opacity: 0; } #appui.garde #pixels i { animation: bat .45s steps(3) infinite alternate; }
 #qr { justify-self: center; } #qr svg { display: block; width: 10.5em; height: 10.5em; background: #fff; shape-rendering: crispEdges; }
 #titre { font-size: 1.7em; font-weight: 800; letter-spacing: -.03em; line-height: 1.12; text-wrap: balance; }
@@ -277,10 +279,10 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 #preuve { align-self: start; max-height: 100%; overflow: auto; scrollbar-width: none; background: var(--papier); color: var(--encre); border-radius: calc(var(--rond) * 1.4); clip-path: var(--coin); padding: 1.3em 1.4em; display: grid; gap: .7em; align-content: start; }
 #preuve:empty { visibility: hidden; }
 #preuve h2 { font-size: 1.5em; font-weight: 800; letter-spacing: -.03em; line-height: 1; } #preuve h3 { font-size: .95em; font-weight: 600; color: #4c5577; line-height: 1.3; margin-top: .3em; }
-#preuve p { line-height: 1.4; } #preuve .grand { font-size: 1.7em; font-weight: 800; letter-spacing: -.03em; } #preuve .lien { color: #2338d9; }
+#preuve p { line-height: 1.4; } #preuve .grand { font-size: 1.7em; font-weight: 800; letter-spacing: -.03em; } #preuve .lien { color: var(--marque); }
 #preuve pre { font: 500 .8em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: #eef1fb; padding: .9em 1em; border-radius: 8px; max-height: 20em; overflow: auto; }
 .barres { display: grid; grid-template-columns: auto 1fr auto; gap: .28em .7em; font-size: .92em; } .barres li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-.barres i { height: .95em; width: max(9px, calc(var(--v) * 100%)); background: repeating-linear-gradient(90deg, #2338d9 0 7px, transparent 7px 9px); } .barres b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.barres i { height: .95em; width: max(9px, calc(var(--v) * 100%)); background: repeating-linear-gradient(90deg, var(--marque) 0 7px, transparent 7px 9px); } .barres b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .barres.fines { row-gap: 1px; font-size: .8em; } .barres.fines i { height: .8em; } .barres.heures i { visibility: hidden; }
 @media (max-width: 1000px) { #raisons { grid-area: 2 / 1; overflow: auto; display: block; } #preuve { margin-top: 1em; } #etapes em { display: none; } }
 
@@ -290,7 +292,7 @@ body[data-state="fait"] #coche { stroke: var(--suffit-loin); }
 .sujets strong { white-space: nowrap; } .sujets span { text-align: right; }
 
 #preuve { padding-bottom: 0; } #preuve .qui { margin: 0; } #preuve h2 { line-height: 1.12; text-wrap: balance; margin-bottom: .1em; }
-#preuve .donc { position: sticky; bottom: 0; margin: .6em -1.4em 0; padding: .8em 1.4em .95em; background: #2338d9; color: #fff; font-size: 1.22em; font-weight: 750; letter-spacing: -.018em; line-height: 1.25; text-wrap: balance; margin-inline: calc(-1.4em / 1.22); padding-inline: calc(1.4em / 1.22); }
+#preuve .donc { position: sticky; bottom: 0; margin: .6em -1.4em 0; padding: .8em 1.4em .95em; background: var(--marque); color: #fff; font-size: 1.22em; font-weight: 750; letter-spacing: -.018em; line-height: 1.25; text-wrap: balance; margin-inline: calc(-1.4em / 1.22); padding-inline: calc(1.4em / 1.22); }
 #preuve summary { cursor: pointer; font-weight: 600; color: #4c5577; } #preuve details[open] summary { margin-bottom: .5em; }
 
 /* ---------- the figures to keep ---------- */
@@ -329,3 +331,8 @@ body[data-state="fait"] #coche { stroke: var(--suffit-loin); }
 #idees button, .sujets button, #arrives button { --px: 4px; --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); } /* a small label, smaller squares */
 #raisons { position: relative; } #langfuse { position: absolute; right: clamp(20px, 3.4vw, 70px); top: calc(4.4vh + .7em); color: var(--doux); }
 #piles .reste { fill: #ffd0a1; } [data-style="graphique"] #piles .reste { fill: var(--voile-fort); }
+
+/* ---------- the project's own look ---------- */
+#p-nom { font-size: 1.35em; font-weight: 800; letter-spacing: -.035em; line-height: 1.05; text-wrap: balance; margin-bottom: -1vh; } #habiller { align-self: flex-start; font-size: .88em; color: var(--doux); text-decoration: underline; text-underline-offset: .22em; margin-top: -2vh; } #habiller:hover { color: var(--craie); }
+#projet { width: min(34em, calc(100vw - 32px)); margin: auto; } #projet h2 { font-size: 2em; font-weight: 800; letter-spacing: -.035em; outline: 0; margin-bottom: .7em; } .rang { display: flex; align-items: center; gap: 1em; margin-top: 1.1em; } .rang > span { width: 5em; font-weight: 600; } .rang > div { display: flex; gap: .5em; } .rang.fin { justify-content: flex-end; margin-top: 1.7em; }
+:is(#p-couleurs, #p-chats) button { width: 46px; height: 46px; clip-path: var(--coin); } #p-chats button { display: grid; grid-template-rows: repeat(3, 1fr); } :is(#p-couleurs, #p-chats) [aria-pressed="true"] { transform: translateY(-7px); box-shadow: none; outline: 0; } :is(#p-couleurs, #p-chats) button:not([aria-pressed="true"]) { opacity: .72; } #p-libre { width: 46px; height: 46px; border: 0; padding: 0; background: none; }

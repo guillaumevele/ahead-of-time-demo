@@ -57,6 +57,7 @@ const Ronron = (() => {
     square(x, y + 1, "k", face);
     if (at.task) for (const [px, py, q] of TASKS[at.task](at.f)) square(px, top + py, q, at.task === "forecast" ? FUR : color);
   }
+  const coat = ([o, l, d]) => { Object.assign(FUR, { o, l, d }); last = ""; draw(); };
   const pose = (change) => { Object.assign(at, change); draw(); };
   const rest = () => { if (!beat) pose({ eyes: 1, y: 0, head: 0, jump: 0, tail: 0, squash: 0, task: "", f: 0 }); };
 
@@ -80,7 +81,7 @@ const Ronron = (() => {
     }, 50000);
   }
 
-  return {
+  return { coat,
     draw, wake,
     get busy() { return !!beat; },
     /* While he works, he shows what he is doing; `step` is the agent's own step. */

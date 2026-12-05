@@ -21,6 +21,7 @@ import hmac
 import json
 import mimetypes
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -96,6 +97,21 @@ def proposals(db: Path | str, replaced: bool = False) -> list[dict]:
     old = {p.get("context", {}).get("replaces") for p in out.values()}
     kept = [p for p in out.values() if replaced or p["id"] not in old or p["status"] != "proposed"]
     return sorted(kept, key=lambda p: p["proposed_at"], reverse=True)
+
+
+def project(new: dict | None = None) -> dict:
+    """The name and the colours of the project, next to its data. They change how the page looks, nothing else."""
+    path = intake.sources.KIT / "project.json"
+    if new is not None:
+        kept = {"name": str(new.get("name", ""))[:40], "colour": str(new.get("colour", "")), "coat": str(new.get("coat", ""))[:10]}
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", kept["colour"]):
+            kept.pop("colour")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def keys_for_agent() -> dict:
@@ -212,7 +228,7 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/api/proposals":
             try:
                 return self._json(200, {"proposals": proposals(self.server.db), "locked": self.server.code.locked, "mine": self._mine(),
-                                        "operator": os.environ.get("AOT_OPERATOR", ""), "app": bool(self.server.app.secret())})
+                                        "operator": os.environ.get("AOT_OPERATOR", ""), "project": project(), "app": bool(self.server.app.secret())})
             except Exception as exc:
                 return self._json(503, {"error": str(exc).splitlines()[0][:200]})
         target = (WEB / (path.lstrip("/") or "index.html")).resolve()
@@ -233,7 +249,7 @@ class _Handler(BaseHTTPRequestHandler):
         if origin not in self.server.hosts or self.headers.get("Content-Type") != "application/json":
             return self._json(403, {"error": "a decision must come from the page itself"})
         length = int(self.headers.get("Content-Length") or 0)
-        if self.path not in ("/api/decide", "/api/ask", "/api/memo", "/api/key", "/api/hold", "/api/app") or not 0 < length <= MAX_BODY:
+        if self.path not in ("/api/decide", "/api/ask", "/api/memo", "/api/key", "/api/hold", "/api/app", "/api/project") or not 0 < length <= MAX_BODY:
             return self._json(404, {"error": "not found"})
         try:
             body = json.loads(self.rfile.read(length))
@@ -251,9 +267,11 @@ class _Handler(BaseHTTPRequestHandler):
             if (action_id and not action_id.isalnum()) or not 0 < len(text) <= MAX_TEXT:
                 return self._json(400, {"error": "a sentence is required"})
             return self._agent(["ask", *([action_id] if action_id else [])], text)
-        if self.path in ("/api/hold", "/api/app"):
+        if self.path in ("/api/hold", "/api/app", "/api/project"):
             if not self._mine():
                 return self._json(403, {"error": "open the page from the address of the terminal"})
+            if self.path == "/api/project":
+                return self._json(200, project(body))
             return self._json(200, {"hold": self.server.holds.start(str(body.get("id")))} if self.path == "/api/hold" else self.server.app.start())
         status, error = self._person(body, keys, purpose)
         if error:

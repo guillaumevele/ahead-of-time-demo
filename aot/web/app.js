@@ -792,7 +792,9 @@ for (const ev of ["contextmenu", "touchstart"]) finger.addEventListener(ev, (e) 
 
 async function load() {
   const r = await fetch("/api/proposals", { headers: mine() }); if (!r.ok) return false;
-  const data = await r.json(); state.list = data.proposals; Object.assign(state, { locked: data.locked, mine: data.mine, operator: data.operator, app: data.app }); return true;
+  const data = await r.json(); state.list = data.proposals; Object.assign(state, { locked: data.locked, mine: data.mine, operator: data.operator, app: data.app });
+  if (typeof wear === "function" && !$("projet").open && JSON.stringify(data.project) !== state.look) { state.look = JSON.stringify(data.project); wear(data.project); }
+  return true;
 }
 const pending = () => state.list.find((p) => p.status === "proposed");
 const current = () => state.list.find((p) => p.id === state.id);
