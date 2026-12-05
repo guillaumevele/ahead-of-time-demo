@@ -38,6 +38,9 @@ SORT = """You are the assistant of a decision page. A person writes one sentence
   they say what costs more; aggregate "sum" for a total, "max" for a peak), "window" (when; add duration in steps and objective "min" or "max"),
   "threshold" (act or not; add threshold, above true/false). question: a short question with the words "les N prochaines heures" or "les N prochains jours".
   action: a short infinitive phrase, with {value} for a quantity, {start} and {end} for a window.
+{"do": "events", "kind": "<what happened, one or two words, singular>", "dates": ["YYYY-MM-DD", ...]}
+  they tell you PAST dates on which something special happened (a market, a strike, a promotion), so that its effect can be measured.
+  Only the dates they wrote; the year is the latest one that makes the date past. Today is @TODAY.
 {"do": "answer", "text": "..."}
   they ask about the decision on the page or its data. One or two short sentences of plain words, only from the facts below. Never calculate:
   every figure you write must be in the facts as it is. If they do not hold the answer, say simply that you do not have it (never say "the facts").
@@ -160,7 +163,7 @@ def run(text: str, current: dict | None, data: Store, log, tracer, llm=None, rea
     with tracer.observe("agent", "ask", input={"text": text, "page": (current or {}).get("id")}) as root:
         say("think")
         known, facts = series_facts(data), decision_facts(current) | {"past_decisions": history or []}
-        messages = [{"role": "system", "content": SORT},
+        messages = [{"role": "system", "content": SORT.replace("@TODAY", str(pd.Timestamp.now(N.TZ).date()))},
                     {"role": "user", "content": f"Series: {json.dumps(known)}\n\nFacts about the page: {json.dumps(facts, ensure_ascii=False)}\n\nSentence:\n{text}"}]
         out = {"do": "answer", "text": "Je n'ai pas de réponse prouvée à ça. Essaie de le dire autrement."}
         for _ in range(3):
@@ -175,6 +178,8 @@ def run(text: str, current: dict | None, data: Store, log, tracer, llm=None, rea
                     if wrong := unproven(reply, facts, text):
                         raise ValueError(f"these figures are not in the facts: {sorted(wrong)}")
                     out = {"do": "answer", "text": reply} if reply else out
+                elif do == "events":
+                    out = {"do": "answer", "text": N.learn(str(a.get("kind", "")), a.get("dates") or [])}
                 elif do in ("note", "decide"):
                     if do == "note" and not current:
                         out = {"do": "answer", "text": "Il n'y a pas de décision à l'écran. Demande d'abord une prévision."}

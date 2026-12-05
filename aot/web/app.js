@@ -778,7 +778,7 @@ async function down() {
 }
 function up() {
   if (!press || press.done) return;
-  const from = press.p, t0 = performance.now(); press = null;
+  const from = press.p, t0 = performance.now(); press = null; if (from > 0.15) text("erreur", "Encore un peu : reste appuyé jusqu'au bout.");
   const back = (now) => { if (press || !$("feuille").open) return; const p = from * (1 - ease((now - t0) / 420)); pressing(p < 0.004 ? 0 : p); if (p >= 0.004) requestAnimationFrame(back); };
   requestAnimationFrame(back);
 }

@@ -47,8 +47,32 @@ class Unchanged(ValueError):
 
 def events(path: Path | str | None = None) -> pd.DataFrame:
     df = pd.read_csv(path or os.environ.get("AOT_EVENTS", ROOT / "data" / "events.csv"), encoding="utf-8")
+    if path is None and (told := _told()).exists():
+        df = pd.concat([df, pd.read_csv(told, encoding="utf-8")])
     df["date"] = pd.to_datetime(df["date"]).dt.date
     return df.sort_values("date")
+
+
+def _told() -> Path:
+    from . import sources
+
+    return sources.KIT / "evenements.csv"
+
+
+def learn(kind: str, dates: list) -> str:
+    """Past dates a person gives: the next time it is announced, its effect can be measured."""
+    kind, today = re.sub(r"[^\w '-]", "", kind).strip().lower()[:30], pd.Timestamp.now(TZ).date()
+    days = sorted({d.date() for d in pd.to_datetime([str(x) for x in dates[:60]], errors="coerce", format="%Y-%m-%d") if not pd.isna(d) and d.date() < today})
+    if not kind or not days:
+        return "Donne-moi des dates passées, par exemple : « Il y avait un marché le 12 mars et le 4 juin. »"
+    path = _told()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = pd.read_csv(path, encoding="utf-8") if path.exists() else pd.DataFrame(columns=["date", "kind", "label"])
+    new = pd.DataFrame({"date": [d.isoformat() for d in days], "kind": kind, "label": [f"{kind}, {d.day}/{d.month}" for d in days]})
+    both = pd.concat([old, new]).drop_duplicates(["date", "kind"])
+    both.to_csv(path, index=False)
+    n = int((both.kind == kind).sum())
+    return f"C'est noté : {n} {'jour' if n == 1 else 'jours'} « {kind} ». " + ("Dis-moi quand il y en aura un autre." if n >= ENOUGH else f"Il m'en faut {ENOUGH} pour mesurer l'effet.")
 
 
 def _flat(s: str) -> str:
@@ -78,7 +102,7 @@ def read(text: str, days: list, kinds: list[str], llm) -> dict:
     except (ValueError, AttributeError):
         raise Unchanged("Le message n'a pas pu être lu. Réessaie.") from None
     if kind not in kinds:
-        raise Unchanged(f"Ce message n'annonce rien que je sache mesurer. Je connais : {', '.join(kinds)}.")
+        raise Unchanged(f"Ce message n'annonce rien que je sache mesurer. Je connais : {', '.join(kinds)}. Apprends-moi : « Il y avait un marché le 12 mars, le 4 juin et le 21 septembre. »")
     if len(quote) < 4 or quote not in _flat(text):
         raise Unchanged("La phrase citée n'est pas dans le message. Rien n'est corrigé.")
     if date not in [d.isoformat() for d in days]:
@@ -117,7 +141,7 @@ def apply(text: str, y: pd.Series, fc: F.QuantileForecast, llm, known: pd.DataFr
     say("compare")
     past = comparable(y, note["kind"], day, known)
     if len(past) < ENOUGH:
-        raise Unchanged(f"Seulement {len(past)} jour(s) comparable(s) dans les données. Il en faut {ENOUGH} : la prévision n'est pas corrigée.")
+        raise Unchanged(f"Seulement {len(past)} jour(s) comparable(s) dans les données. Il en faut {ENOUGH} : la prévision n'est pas corrigée. Donne-moi d'autres dates passées.")
     factor = float(np.median([p["ratio"] for p in past]))
     q = fc.quantiles.copy()
     q[when.date == day] *= factor

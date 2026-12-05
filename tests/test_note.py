@@ -75,3 +75,14 @@ def test_a_locked_store_only_reads():
                 s.session.query(sql, "DataFrame")
     finally:
         s.close()
+
+
+def test_a_person_teaches_an_event_by_giving_its_past_dates(monkeypatch, tmp_path):
+    from aot import sources
+
+    monkeypatch.setattr(sources, "KIT", tmp_path)
+    assert "Il m'en faut 3" in note.learn("Marché", ["2026-03-12", "2026-06-04", "pas une date", "2099-01-01"])
+    assert note.learn("marché", ["2026-06-04", "2026-09-21"]).startswith("C'est noté : 3 jours « marché »")
+    known = note.events()
+    assert list(known[known.kind == "marché"].date.astype(str)) == ["2026-03-12", "2026-06-04", "2026-09-21"] and (known.kind == "jour férié").sum() > 50
+    assert "dates passées" in note.learn("", []) 
