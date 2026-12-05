@@ -110,12 +110,26 @@ def keys_for_agent() -> dict:
     return env
 
 
-def agent(args: list[str], text: str = "") -> Iterator[dict]:
-    """One run of the agent in its own process: it can answer or propose, never approve. Yields what it prints, line by line."""
+_waiting: list[subprocess.Popen] = []  # an agent already loaded, for the next question
+
+
+def _spawn(args: list[str]) -> subprocess.Popen:
     env = keys_for_agent() | {"HF_HUB_OFFLINE": "1", "PYTHONUNBUFFERED": "1"}
     env.pop("AOT_DEVICE", None)  # the key of the person's browser
-    p = subprocess.Popen([sys.executable, "-m", "aot", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL, cwd=ROOT, text=True, env=env)
+    return subprocess.Popen([sys.executable, "-m", "aot", *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, cwd=ROOT, text=True, env=env)
+
+
+def agent(args: list[str], text: str = "") -> Iterator[dict]:
+    """One run of the agent in its own process: it can answer or propose, never approve. Yields what it prints, line by line."""
+    p, keep = None, bool(_waiting)
+    while _waiting and p is None:
+        p = _waiting.pop()
+        p = p if p.poll() is None else None
+    if p:
+        text = json.dumps({"args": args, "text": text}) + "\n"
+    else:
+        p = _spawn(args)
     stop = threading.Timer(AGENT_TIME, p.kill)
     stop.start()
     try:
@@ -128,6 +142,8 @@ def agent(args: list[str], text: str = "") -> Iterator[dict]:
         stop.cancel()
         p.kill()
         p.wait()
+        if keep:
+            _waiting.append(_spawn(["ready"]))
 
 
 def mark(trace_id: str | None, event: str, reason: str) -> None:
@@ -327,6 +343,7 @@ def main(port: int) -> int:
         return 2
     screen = Screen(port, lambda code: print(f"  Code pour la prochaine décision : {code[:3]} {code[3:]}", flush=True))
     print(f"\n  Écran de décision : {screen.url}#cle={screen.device}\n  Ctrl+C pour l'arrêter.\n", flush=True)
+    _waiting.append(_spawn(["ready"]))
     try:
         screen.serve_forever()
     except KeyboardInterrupt:

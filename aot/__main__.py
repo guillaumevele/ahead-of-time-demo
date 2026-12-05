@@ -167,6 +167,26 @@ def _review(action_id: str) -> int:
     return 0
 
 
+def _ready() -> int:
+    """Everything is loaded before the question comes: one line on stdin says what to run, once. The screen keeps one of these."""
+    from . import ask, forecast, intake, memo, note, screen  # noqa: F401
+
+    try:
+        import langfuse  # noqa: F401
+
+        forecast._load_timestral()
+    except Exception:  # the run itself will say what is wrong
+        pass
+    line = sys.stdin.readline()
+    if not line:  # the screen closed
+        return 0
+    order = json.loads(line)
+    if order["args"][0] not in ("ask", "add", "memo"):
+        return 2
+    sys.stdin, sys.argv = io.StringIO(order["text"]), ["aot", *order["args"]]
+    return main()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="aot")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -182,6 +202,7 @@ def main() -> int:
     d = sub.add_parser("add", help="new data and the first decision on them: a file, or a ClickHouse query on stdin")
     d.add_argument("file", nargs="?")
     d.add_argument("--allow-untraced", action="store_true")
+    sub.add_parser("ready", help="wait for one order from the screen, everything loaded")
     sub.add_parser("memo", help="how each decision was made, what happened, and what to remember")
     r = sub.add_parser("review", help="human decision on a proposal (interactive terminal only)")
     r.add_argument("id")
@@ -195,6 +216,8 @@ def main() -> int:
 
     if args.cmd == "propose":
         return _propose(args)
+    if args.cmd == "ready":
+        return _ready()
     if args.cmd in ("ask", "add", "memo"):
         return {"ask": _ask, "add": _add, "memo": _memo}[args.cmd](args)
     if args.cmd == "review":
