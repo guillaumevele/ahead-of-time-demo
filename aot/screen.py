@@ -137,10 +137,11 @@ def _spawn(args: list[str]) -> subprocess.Popen:
                             stderr=subprocess.DEVNULL, cwd=ROOT, text=True, env=env)
 
 
-def agent(args: list[str], text: str = "") -> Iterator[dict]:
-    """One run of the agent in its own process: it can answer or propose, never approve. Yields what it prints, line by line."""
-    p, keep = None, bool(_waiting)
-    while _waiting and p is None:
+def agent(args: list[str], text: str = "", waiting: bool = True) -> Iterator[dict]:
+    """One run of the agent in its own process: it can answer or propose, never approve. Yields what it prints, line by line.
+    `waiting` uses the agent that is already loaded; work done aside leaves it for the next question."""
+    p, keep = None, waiting and bool(_waiting)
+    while waiting and _waiting and p is None:
         p = _waiting.pop()
         p = p if p.poll() is None else None
     if p:
@@ -274,7 +275,7 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path == "/api/memo":
             return self._agent(["memo"])
         if self.path == "/api/share" and str(body.get("id", "")).isalnum():
-            return self._agent(["share", str(body["id"])])
+            return self._share(str(body["id"]))
         keys, purpose = self.server.keys, f"{body.get('verdict')} {body.get('id')}"
         if self.path == "/api/key":
             return self._json(200, keys.ask("add" if body.get("add") else purpose))
@@ -341,6 +342,20 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(err)})
         self._agent(["add", str(path)])
 
+    def _share(self, action_id: str) -> None:
+        """How much for each part: worked out aside, once, so that a question never waits for it."""
+        self._head(200, "application/x-ndjson; charset=utf-8")
+        with self.server.sharing:
+            if action_id not in self.server.splits:
+                for item in self.server.agent(["share", action_id], "", False):
+                    if "end" in item:
+                        self.server.splits[action_id] = item
+        try:
+            item = self.server.splits.get(action_id) or {"end": {"do": "answer", "text": "Je ne peux pas répartir cette décision."}}
+            self.wfile.write(json.dumps(item, ensure_ascii=False).encode() + b"\n")
+        except ConnectionError:
+            pass
+
     def _agent(self, args: list[str], text: str = "") -> None:
         """Streams the agent's steps to the page, one JSON object per line. One run at a time."""
         if not self.server.talking.acquire(blocking=False):
@@ -368,6 +383,7 @@ class Screen(ThreadingHTTPServer):
         self.url = f"http://127.0.0.1:{port}/"
         self.db, self.receipts, self.code = db, receipts, OneTimeCode(announce)
         self.talking, self.agent = threading.Lock(), agent
+        self.sharing, self.splits = threading.Lock(), {}
         self.keys, self.holds, self.app = Passkeys(os.environ.get("AOT_ORIGIN", "")), Holds(), Authenticator()
         self.device = os.environ.get("AOT_DEVICE") or secrets.token_urlsafe(18)
 

@@ -145,3 +145,18 @@ def test_a_refused_proposal_can_come_back_and_the_refusal_stays(running):
     new = call(server, "/api/again", {"id": action_id, "operator": "alice"}, **mine)[1]["id"]
     got = {p["id"]: p["status"] for p in call(server, "/api/proposals")[1]["proposals"]}
     assert got == {action_id: "rejected", new: "proposed"}
+
+
+def test_the_split_is_worked_out_once_and_never_blocks_a_question(running):
+    server, _, action_id = running
+    asked = []
+
+    def fake(args, text="", waiting=True):
+        asked.append((args, waiting))
+        yield {"end": {"do": "share", "parts": []}}
+
+    server.agent = fake
+    with server.talking:  # a question is being answered
+        for _ in range(2):
+            assert call(server, "/api/share", {"id": action_id}) == (200, {"end": {"do": "share", "parts": []}})
+    assert asked == [(["share", action_id], False)]

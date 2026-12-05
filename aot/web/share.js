@@ -3,7 +3,7 @@
    Every place always has the same chance to have enough. */
 
 const splits = new Map(); // by proposal
-let sharing = "";
+const sharing = new Set();
 
 /* How much for each, when there are `total` to share: the same level of luck for all, found by halving. */
 function allot(s, total) {
@@ -33,19 +33,19 @@ function towers(s, p) {
   range.oninput = show; $("comme-propose").onclick = () => { range.value = start; show(); }; show();
 }
 
-async function share(p) {
-  const box = $("partage"), can = p?.kind === "quantity" && p.spec.parts?.length && p.spec.aggregate !== "max" && !p.spec.part;
-  box.hidden = !can; if (!can) return;
-  text("partage-titre", splits.has(p.id) ? `Combien pour chaque ${splits.get(p.id).column.replaceAll("_", " ").toLowerCase()} ?` : "Combien pour chacun ?");
-  $("partage-suite").hidden = !splits.has(p.id);
-  if (splits.has(p.id)) return towers(splits.get(p.id), p);
-  if (Ronron.busy || sharing === p.id) return;
-  sharing = p.id; busy(true); Ronron.step("forecast"); parole("Je regarde chaque lieu, un par un."); let done = 0;
-  try {
-    for await (const x of lines("/api/share", { id: p.id })) {
-      if (x.done?.input) { const name = Object.entries(x.done.input).find(([k]) => k !== "horizon")?.[1]; text("partage-titre", `${name} : c'est prévu.`); done++; }
-      if (x.end?.do === "share") { splits.set(p.id, x.end); parole("Fais glisser le total : les carrés vont là où on en a besoin."); } else if (x.end) parole(x.end.text);
-    }
-  } catch (e) { parole(e.message || "Je n'ai pas pu répartir. Réessaie."); }
-  finally { busy(false); sharing = ""; ideas(); if (current()?.id === p.id) share(p); }
+async function prepare_split(p) { // quietly: the person can go on talking
+  if (!splittable(p) || splits.has(p.id) || sharing.has(p.id)) return;
+  sharing.add(p.id);
+  try { for await (const x of lines("/api/share", { id: p.id })) if (x.end?.do === "share") splits.set(p.id, x.end); else if (x.end) splits.set(p.id, null); } catch { /* asked again when the figures open */ }
+  sharing.delete(p.id);
+  if (document.body.dataset.vue === "memo" && current()?.id === p.id) share(p);
+}
+const splittable = (p) => p?.kind === "quantity" && p.spec.parts?.length && p.spec.aggregate !== "max" && !p.spec.part;
+
+function share(p) {
+  const s = splits.get(p?.id), can = splittable(p) && s !== null;
+  $("partage").hidden = !can; if (!can) return;
+  text("partage-titre", s ? `Combien pour chaque ${s.column.replaceAll("_", " ").toLowerCase()} ?` : "Combien pour chacun ? Je regarde chaque lieu.");
+  $("partage-suite").hidden = !s;
+  if (s) towers(s, p); else prepare_split(p);
 }

@@ -484,6 +484,7 @@ function show(p, enter = false) {
   body.dataset.state = state.verdict || "question"; body.dataset.mode = m.mode;
   text("question", question(p, d));
   $("exemple").hidden = !/exemple/.test(p.spec.series_sql);
+  if (p.context && p.status === "proposed" && typeof prepare_split === "function") setTimeout(() => { if (current()?.id === p.id) prepare_split(p); }, 1500);
   if (document.body.dataset.vue === "pourquoi") why(); if (document.body.dataset.vue === "memo") tab("memo");
   if (m.mode === "slot") {
     const s = d.times[m.value], e = new Date(s.getTime() + m.len * p.chart.step_seconds * 1000);
