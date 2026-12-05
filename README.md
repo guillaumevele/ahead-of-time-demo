@@ -14,8 +14,22 @@ Time" hackathon, built before the event to learn where it breaks:
 5. a **preregistered backtest** scores Timestral against seasonal-naive baselines on hours
    the model cannot have seen.
 
-It is one day of work. Read [What was not run / known limits](#what-was-not-run--known-limits)
-before trusting anything here.
+Everything here was prepared before the event, over several days. Read
+[What was not run / known limits](#what-was-not-run--known-limits) before trusting anything here.
+
+## Start here
+
+```bash
+git clone https://github.com/guillaumevele/ahead-of-time-demo.git && cd ahead-of-time-demo
+uv sync                                    # installs everything (https://docs.astral.sh/uv/)
+uv run python scripts/make_example.py      # the invented bakeries, so the screen has something to show
+export MISTRAL_API_KEY=...                 # your own key; Langfuse keys too, see .env.example
+uv run python -m aot screen                # opens the decision screen at http://127.0.0.1:18770
+```
+
+The screen prints a 6-digit code in the terminal: it is the only way to say yes. The page is in
+French; `AOT_LANG=en` in front of the last command shows it in English. Timestral's weights
+(837 MB) download on the first forecast.
 
 ## Backtest
 
