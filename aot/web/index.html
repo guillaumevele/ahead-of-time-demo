@@ -11,6 +11,7 @@
 <script src="ronron.js" defer></script>
 <script src="talk.js" defer></script>
 <script src="why.js" defer></script>
+<script src="figures.js" defer></script>
 <script src="en.js" defer></script>
 </head>
 <body data-state="attente" data-vue="decider" data-style="sobre">
@@ -18,7 +19,7 @@
   <div id="onglets" role="tablist" aria-label="Parties de la page">
     <button type="button" role="tab" data-vue="decider" aria-selected="true">Décider</button>
     <button type="button" role="tab" data-vue="pourquoi" aria-selected="false">Pourquoi</button>
-    <button type="button" role="tab" data-vue="memo" aria-selected="false">Mémo</button>
+    <button type="button" role="tab" data-vue="memo" aria-selected="false">Chiffres</button>
   </div>
   <ul id="liste" aria-label="Décisions"></ul>
   <button type="button" id="ajouter">Ajouter des données</button>
@@ -69,7 +70,13 @@
   <div id="preuve"></div>
 </section>
 
-<section id="memo" aria-label="Mémo" hidden>
+<section id="memo" aria-label="Chiffres" hidden>
+  <div id="chiffres">
+    <h1 id="trois-titre"></h1>
+    <div id="trois"></div>
+    <div id="detail"><table id="lignes"></table>
+      <div><h2>Nos décisions</h2><ul id="decidees"></ul><button type="button" class="capsule plein" id="telecharge">Télécharger les chiffres</button></div></div>
+  </div>
   <ul id="lecons" aria-live="polite"></ul>
   <div id="histoires"></div>
   <ul id="rejoues"></ul>

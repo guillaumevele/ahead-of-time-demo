@@ -484,7 +484,7 @@ function show(p, enter = false) {
   state.verdict = p.status === "proposed" ? null : p.status === "rejected" ? "refus" : "fait";
   body.dataset.state = state.verdict || "question"; body.dataset.mode = m.mode;
   text("question", question(p, d));
-  if (document.body.dataset.vue === "pourquoi") why();
+  if (document.body.dataset.vue === "pourquoi") why(); if (document.body.dataset.vue === "memo") tab("memo");
   if (m.mode === "slot") {
     const s = d.times[m.value], e = new Date(s.getTime() + m.len * p.chart.step_seconds * 1000);
     squares($("chiffre"), `${d.hour(s)} à ${d.hour(e)}`); precise(clean(p.action_text || ""), d.day(s));

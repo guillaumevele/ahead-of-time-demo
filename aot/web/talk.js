@@ -37,7 +37,7 @@ function menu() {
     b.type = "button"; strong.textContent = what; day.textContent = when; where.textContent = (STATUS[p.status] || "Accepté") + (p.context ? ", corrigé par l'équipe" : "");
     b.append(strong, day, where);
     if (p.id === state.id) b.setAttribute("aria-current", "true");
-    b.onclick = () => { if (document.body.dataset.vue === "memo") tab("decider"); show(state.list.find((q) => q.id === p.id), true); };
+    b.onclick = () => { show(state.list.find((q) => q.id === p.id), true); };
     li.replaceChildren(b);
     return li;
   }));
@@ -49,7 +49,9 @@ function tab(name) {
   $("scene").hidden = name !== "decider"; $("memo").hidden = name !== "memo"; $("raisons").hidden = name !== "pourquoi";
   if (name === "pourquoi") why();
   ideas();
-  if (name === "memo") remember();
+  if (name === "memo") figures();
+  const bikes = !!current()?.spec.series_sql.includes("paris_bike"); for (const id of ["lecons", "histoires", "rejoues"]) $(id).hidden = !bikes; // these lessons are about the bikes of the example
+  if (name === "memo" && bikes) remember();
 }
 for (const b of document.querySelectorAll("#onglets button")) b.addEventListener("click", () => tab(b.dataset.vue));
 
