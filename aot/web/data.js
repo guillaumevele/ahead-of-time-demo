@@ -4,7 +4,13 @@
 let seenFiles = null; // what the team had already sent when the page opened
 const away = async (path) => { const r = await fetch(`/cahier/${path}`); if (!r.ok) throw new Error(r.status); return r; };
 
-$("ajouter").addEventListener("click", () => { $("donnees").showModal(); phone(); });
+/* The same doors, in the sheet or, when a project is new, in the middle of the page. */
+function empty(yes) {
+  document.body.classList.toggle("vide", yes);
+  if (yes && !$("donnees").open) { $("vide").append($("portes"), $("arrives")); phone(); }
+}
+$("ajouter").addEventListener("click", () => { $("d-titre").after($("portes"), $("arrives")); $("donnees").showModal(); phone(); });
+$("donnees").addEventListener("close", () => empty(document.body.classList.contains("vide")));
 $("d-ferme").addEventListener("click", () => $("donnees").close());
 $("choisir").addEventListener("click", () => $("fichier").click());
 $("fichier").addEventListener("change", () => $("donnees").close());

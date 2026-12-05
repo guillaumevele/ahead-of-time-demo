@@ -81,7 +81,7 @@ const Ronron = (() => {
     }, 50000);
   }
 
-  return { coat,
+  return { coat, HEAD,
     draw, wake,
     get busy() { return !!beat; },
     /* While he works, he shows what he is doing; `step` is the agent's own step. */
@@ -109,7 +109,7 @@ const Ronron = (() => {
     },
     /* All his squares, for the opening: [column, row, colour, is an eye]. */
     squares() {
-      const color = { ...FUR, b: getComputedStyle(c).getPropertyValue("--collier").trim() === "#ffffff" ? "#ffffff" : "#2338d9" }, out = new Map();
+      const color = { ...FUR, b: getComputedStyle(c).getPropertyValue("--collier").trim() || "#2338d9" }, out = new Map();
       const put = (x, y, q, eye = false) => { if (color[q]) out.set(`${x},${y}`, [x, y, color[q], eye]); };
       for (const [x, y] of TAILS[2]) put(x, y, "d");
       BODY.forEach((row, y) => [...row].forEach((q, x) => put(x, y + 5, q)));

@@ -14,6 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+(ROOT / ".projects").mkdir(exist_ok=True)
+(ROOT / ".projects" / "current").write_text("exemple")  # the other projects stay as they are
 from aot import screen, sources  # noqa: E402
 
 DEMO, DB = ROOT / ".demo", ROOT / ".chdb"
@@ -24,7 +26,7 @@ def aside() -> None:
     """The decisions and the dropped data of the last rehearsal."""
     away = DEMO / datetime.now().strftime("%Y%m%d-%H%M%S")
     away.mkdir(parents=True)
-    for p in [DB, *sources.KIT.glob("*.source.json")]:
+    for p in [DB, *sources.KIT.glob("*.source.json"), sources.KIT / "project.json", sources.KIT / "evenements.csv"]:
         if p.exists():
             shutil.move(str(p), away / p.name)
 

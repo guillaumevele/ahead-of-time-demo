@@ -6,12 +6,10 @@
 
 function dress(name) {
   document.body.dataset.style = name;
-  text("style", name === "sobre" ? "Style graphique" : "Style sobre");
   try { localStorage.setItem("style", name); } catch { /* private mode */ }
   Ronron.draw();
   if (state.id) show(current()); else if (state.list.length === 0) show(null);
 }
-$("style").addEventListener("click", () => dress(document.body.dataset.style === "sobre" ? "graphique" : "sobre"));
 
 function busy(on) { Ronron.work(on); document.body.classList.toggle("cherche", on); }
 
@@ -116,6 +114,7 @@ async function say(words, file = null) {
   send.disabled = true; $("phrase").value = ""; grow(); $("idees").replaceChildren();
   parole(file ? STEPS.data : STEPS.think, words); busy(true);
   try {
+    if (state.project === "exemple" && (file || /^(select|with)\s/i.test(words))) await fresh(); // real data never mix with the invented example
     let end = null;
     for await (const x of file ? lines(`/api/data?name=${encodeURIComponent(file.name)}`, file) : lines("/api/ask", { id: state.id || "", text: words })) {
       if (x.step) { parole(STEPS[x.step] || STEPS.think, words); Ronron.step(x.step === "data" ? "read" : x.step); }
@@ -127,7 +126,7 @@ async function say(words, file = null) {
     if (end.do === "proposed") {
       await load(); state.list.forEach((p) => state.seen.add(p.id));
       const p = state.list.find((q) => q.id === end.id), before = p.context?.before?.value;
-      tab("decider"); show(p, true);
+      tab("decider"); show(p, true); if (end.data) christen(p);
       parole(end.data ? `J'ai compris : ${end.data}. Qu'est-ce qui est pire : en manquer, ou en avoir trop ?` : before === undefined ? "Voici ma proposition. C'est toi qui décides." : `Je passe de ${num(before)} à ${num(p.value)}. C'est toi qui décides.`, words);
     } else { parole(end.text, words); if (seen && document.body.dataset.vue === "pourquoi") tab("decider"); }
   } catch (e) { live = null; parole(e.message || "Je n'ai pas pu répondre. Rien n'a changé.", words); }
@@ -194,5 +193,4 @@ async function remember() {
 $("chat").addEventListener("dblclick", () => { if (current()) { tab("decider"); opening(); } }); // the opening again, for a room
 
 try { document.body.dataset.style = localStorage.getItem("style") || "sobre"; } catch { /* private mode */ }
-text("style", document.body.dataset.style === "sobre" ? "Style graphique" : "Style sobre");
 parole("Dis-moi ce que l'équipe sait, ou pose une question.");

@@ -455,11 +455,11 @@ function fit() {
 }
 
 function ticks(m) {
-  const el = $("temps"), step = m.p.chart.step_seconds, x1 = m.mode === "slot" ? 100 : narrow.matches ? 68 : 70, add = (h, words, left) => { const s = document.createElement("span"); s.textContent = words; s.style.left = left || `max(1.5em, ${((h + 0.5) / m.H) * x1}%)`; if (left) s.className = "fil"; el.append(s); };
+  const el = $("temps"), step = m.p.chart.step_seconds, x1 = m.mode === "slot" ? 100 : narrow.matches ? 68 : 70, add = (h, words, left) => { const s = document.createElement("span"); s.textContent = words; s.style.left = left || `max(2.5em, ${((h + 0.5) / m.H) * x1}%)`; if (left) s.className = "fil"; el.append(s); };
   el.replaceChildren();
   if (step >= DAY) { const every = Math.ceil(m.H / 7); for (let h = 0; h < m.H; h += every) add(h, m.d.tick.format(m.d.times[h]).slice(0, narrow.matches ? 1 : 20)); return; }
   const every = m.H > 48 ? 24 : 6, marks = m.d.times.map((t, h) => [h, parseInt(m.d.hour(t), 10)]).filter(([, hour]) => hour % every === 0 && Number.isFinite(hour));
-  if (!narrow.matches && (marks.find(([h]) => h > 0)?.[0] ?? 9) / m.H > 0.2) add(0, "Au fil de la journée", "0.75em"); // says what the width is
+  if (canvas.clientWidth > 840 && (marks.find(([h]) => h > 0)?.[0] ?? 9) / m.H > 0.2) add(0, "Au fil de la journée", "0.75em"); // says what the width is
   for (const [h, hour] of marks) if (h > 0 || el.children.length === 0) add(h, hour === 12 ? "midi" : hour === 0 ? "minuit" : m.d.hour(m.d.times[h]));
 }
 
@@ -470,7 +470,7 @@ function show(p, enter = false) {
   state.id = p?.id ?? null; state.run = null; state.anim = null;
   $("suite").hidden = true; body.classList.remove("essai");
   const pending = state.list.filter((q) => q.status === "proposed");
-  menu(); ideas();
+  menu(); ideas(); empty(!!state.project && !state.list.length);
   if (!p) {
     state.model = null; body.dataset.state = "attente";
     text("question", "Pas de nouvelle proposition pour l'instant"); squares($("chiffre"), "Rien à décider"); precise("", "");
@@ -793,8 +793,9 @@ for (const ev of ["contextmenu", "touchstart"]) finger.addEventListener(ev, (e) 
 
 async function load() {
   const r = await fetch("/api/proposals", { headers: mine() }); if (!r.ok) return false;
-  const data = await r.json(); state.list = data.proposals; Object.assign(state, { locked: data.locked, mine: data.mine, operator: data.operator, app: data.app });
+  const data = await r.json(), moved = state.project && state.project !== data.project.id; state.list = data.proposals; state.project = data.project.id; state.projects = data.projects; Object.assign(state, { locked: data.locked, mine: data.mine, operator: data.operator, app: data.app });
   if (typeof wear === "function" && !$("projet").open && JSON.stringify(data.project) !== state.look) { state.look = JSON.stringify(data.project); wear(data.project); }
+  if (moved) { state.list.forEach((p) => state.seen.add(p.id)); tab("decider"); show(pending() || state.list[0] || null, true); } // another project was opened, here or on another screen
   return true;
 }
 const pending = () => state.list.find((p) => p.status === "proposed");

@@ -47,10 +47,11 @@ from pathlib import Path
 
 import pandas as pd
 
+from . import projects
 from .store import _SERIES_NAME, MAX_POINTS, ROOT, Store
 
 DEFAULT_PATH = ROOT / "sources.toml"
-KIT = Path(os.environ.get("AOT_KIT", ROOT / "data" / "kit"))  # data dropped on the page, see aot/intake.py
+KIT = Path(os.environ.get("AOT_KIT", projects.places(projects.current())[1]))  # data dropped on the page, see aot/intake.py
 STEPS = {"hour": "h", "day": "D", "week": "W-MON"}  # fixed lengths only: forecasting needs a regular step
 AGGS = {"sum": "sum", "avg": "mean", "max": "max", "min": "min", "count": "count"}
 CLOUD_ROWS = 2_000_000

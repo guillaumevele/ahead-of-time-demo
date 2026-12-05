@@ -128,12 +128,36 @@ def test_an_authenticator_code_counts_only_on_a_known_screen(running, monkeypatc
 
 def test_the_look_of_the_project_is_kept_and_only_a_known_screen_changes_it(running, monkeypatch, tmp_path):
     server, _, _ = running
-    monkeypatch.setattr(screen.intake.sources, "KIT", tmp_path)
+    monkeypatch.setattr(screen.projects, "ROOT", tmp_path)
+    monkeypatch.setattr(screen.projects, "HOME", tmp_path / ".projects")
     new = {"name": "La Cantine", "colour": "#0b6b4f", "coat": "noir", "more": "x"}
     assert call(server, "/api/project", new)[0] == 403
     assert call(server, "/api/project", new | {"colour": "red;}"}, **{"X-Device": server.device})[1] == {"name": "La Cantine", "coat": "noir"}
     assert call(server, "/api/project", new, **{"X-Device": server.device})[0] == 200
-    assert call(server, "/api/proposals")[1]["project"] == {"name": "La Cantine", "colour": "#0b6b4f", "coat": "noir"}
+    assert call(server, "/api/proposals")[1]["project"] == {"id": "exemple", "name": "La Cantine", "colour": "#0b6b4f", "coat": "noir"}
+
+
+def test_each_project_keeps_its_own_decisions_and_data(running, monkeypatch, tmp_path):
+    server, _, action_id = running
+    monkeypatch.setattr(screen.projects, "ROOT", tmp_path)
+    monkeypatch.setattr(screen.projects, "HOME", tmp_path / ".projects")
+    monkeypatch.setattr(screen.intake.sources, "KIT", tmp_path / "data" / "kit")
+    example, mine = server.db, {"X-Device": server.device}
+    assert call(server, "/api/projects", {"name": "Livraisons"})[0] == 403  # a known screen only
+    new = call(server, "/api/projects", {"name": "Livraisons", "colour": "#0b6b4f", "coat": "noir"}, **mine)[1]["id"]
+    got = call(server, "/api/proposals")[1]
+    assert got["proposals"] == [] and got["project"]["name"] == "Livraisons" and [p["id"] for p in got["projects"]] == [new, "exemple"]
+    assert screen.projects.current() == new and screen.intake.sources.KIT == tmp_path / ".projects" / new / "kit"
+    with screen.Store.brief(server.db) as store:
+        store.log_event("other1", "proposed", "agent", {"chart": {}, "kind": "quantity"})
+    monkeypatch.setattr(screen.projects, "places", lambda n, real=screen.projects.places: (example, real(n)[1]) if n == "exemple" else real(n))
+    assert call(server, "/api/projects", {"id": "exemple"}, **mine)[0] == 200
+    assert [p["id"] for p in call(server, "/api/proposals")[1]["proposals"]] == [action_id]
+    assert call(server, "/api/projects", {"id": new}, **mine)[0] == 200
+    assert [p["id"] for p in call(server, "/api/proposals")[1]["proposals"]] == ["other1"]
+    assert call(server, "/api/projects", {"id": "../../etc"}, **mine)[0] == 404
+    with server.talking:  # the agent is answering: its answer belongs to the project it was asked in
+        assert call(server, "/api/projects", {"id": "exemple"}, **mine)[0] == 409
 
 
 def test_a_refused_proposal_can_come_back_and_the_refusal_stays(running):

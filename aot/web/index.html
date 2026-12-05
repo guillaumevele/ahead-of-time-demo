@@ -19,7 +19,10 @@
 </head>
 <body data-state="attente" data-vue="decider" data-style="sobre">
 <aside>
-  <strong id="p-nom" hidden></strong>
+  <div id="tete">
+    <button type="button" id="p-nom" aria-haspopup="dialog"><span id="p-texte"></span><svg viewBox="0 0 5 3" aria-hidden="true"><path d="M0 0h5v1h-5zM1 1h3v1h-3zM2 2h1v1h-1z"/></svg></button>
+    <button type="button" id="habiller" aria-label="Habiller le projet" title="Habiller le projet"><svg viewBox="0 0 11 11" aria-hidden="true"><path d="M4 0h3v1h-3zM1 1h2v1h-2zM4 1h3v1h-3zM8 1h2v1h-2zM1 2h9v1h-9zM2 3h2v1h-2zM7 3h2v1h-2zM0 4h3v1h-3zM8 4h3v1h-3zM0 5h3v1h-3zM8 5h3v1h-3zM0 6h3v1h-3zM8 6h3v1h-3zM2 7h2v1h-2zM7 7h2v1h-2zM1 8h9v1h-9zM1 9h2v1h-2zM4 9h3v1h-3zM8 9h2v1h-2zM4 10h3v1h-3z"/></svg></button>
+  </div>
   <div id="onglets" role="tablist" aria-label="Parties de la page">
     <button type="button" role="tab" data-vue="decider" aria-selected="true">Décider</button>
     <button type="button" role="tab" data-vue="pourquoi" aria-selected="false">Pourquoi</button>
@@ -28,8 +31,6 @@
   <ul id="liste" aria-label="Décisions"></ul>
   <button type="button" id="ajouter">Ajouter des données</button>
   <input type="file" id="fichier" accept=".csv,.tsv,.txt,.parquet,.json,.jsonl,.xlsx,.gz" hidden>
-  <button type="button" id="habiller">Habiller le projet</button>
-  <button type="button" id="style">Style graphique</button>
 </aside>
 
 <div id="scene">
@@ -69,6 +70,10 @@
   </footer>
 </main>
 </div>
+
+<section id="vide" aria-labelledby="v-titre">
+  <h1 id="v-titre">Donne-moi des données</h1>
+</section>
 
 <section id="raisons" aria-label="Pourquoi ce résultat" hidden>
   <h1 id="quoi"></h1>
@@ -123,11 +128,18 @@
 </dialog>
 
 <dialog class="feuille" id="projet" aria-labelledby="p-t">
-  <h2 id="p-t" tabindex="-1" autofocus>Donne-lui ton identité</h2>
+  <h2 id="p-t" tabindex="-1" autofocus>Habiller le projet</h2>
   <label class="champ">Nom du projet <input id="p-titre" maxlength="40" autocomplete="off"></label>
   <div class="rang"><span>Couleur</span><div id="p-couleurs"></div><input type="color" id="p-libre" aria-label="Une autre couleur"></div>
   <div class="rang"><span>Le chat</span><div id="p-chats"></div></div>
+  <div class="rang"><span>Style</span><div id="p-styles"><button type="button" class="capsule" value="sobre">Sobre</button><button type="button" class="capsule" value="graphique">Graphique</button></div></div>
   <div class="rang fin"><button type="button" class="capsule" id="p-annule">Annuler</button><button type="button" class="capsule plein" id="p-garde">Garder</button></div>
+</dialog>
+
+<dialog class="feuille" id="projets" aria-labelledby="ps-titre">
+  <h2 id="ps-titre" tabindex="-1" autofocus>Tes projets</h2>
+  <ul id="ps-liste"></ul>
+  <div class="rang fin"><button type="button" class="capsule" id="ps-ferme">Fermer</button><button type="button" class="capsule plein" id="ps-neuf">Nouveau projet</button></div>
 </dialog>
 
 <p id="depot" hidden>Dépose ton fichier ici</p>

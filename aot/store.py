@@ -18,6 +18,8 @@ from pathlib import Path
 import pandas as pd
 from chdb import session
 
+from . import projects
+
 ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOT = ROOT / "data" / "eco2mix_national_tr_snapshot.csv"
 
@@ -29,7 +31,7 @@ SERIES = {
 # Kept apart from SERIES, which the preregistered backtest goes through.
 MORE_SERIES = {"paris_bike_year": (ROOT / "data" / "paris_bike_sebastopol_sn_year.csv", "date", "sum_counts", 1)}
 GRID_START, GRID_END = "2026-09-01 00:00:00", "2026-11-19 00:00:00"  # UTC, end exclusive
-DEFAULT_DB_PATH = ROOT / ".chdb"
+DEFAULT_DB_PATH = projects.places(projects.current())[0]  # the project that is open
 
 EVENTS = ("proposed", "invalid", "approved", "rejected", "executed_dry_run")
 
