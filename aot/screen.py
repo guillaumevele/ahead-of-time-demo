@@ -95,7 +95,7 @@ def proposals(db: Path | str, replaced: bool = False) -> list[dict]:
             if row.event == "executed_dry_run":
                 out[row.id]["result"] = payload.get("message", "")
     # A proposal made again with what the team knows takes the place of the first one, until a person decides.
-    old = {p.get("context", {}).get("replaces") for p in out.values()}
+    old = {p.get("context", {}).get("replaces") or p.get("replaces") for p in out.values()}
     kept = [p for p in out.values() if replaced or p["id"] not in old or p["status"] != "proposed"]
     return sorted(kept, key=lambda p: p["proposed_at"], reverse=True)
 

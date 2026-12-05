@@ -365,6 +365,8 @@ def propose(store: Store, spec: dict, tracer: Tracer, llm: LLM | None = None, al
                          "steps": tracer.steps}
             if context:
                 proposal["context"] = context
+            elif replaces:
+                proposal["replaces"] = replaces  # the same decision, with another cost
             store.log_event(action_id, "proposed", "agent:mistral", proposal)
             tracer.steps = []  # the next run starts from nothing
             result = {"id": action_id, "status": "proposed", **{k: v for k, v in proposal.items() if k not in ("spec", "chart", "steps")}}

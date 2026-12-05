@@ -676,7 +676,7 @@ async function choice() {
   $("cases").hidden = !digits; $("appui").hidden = free || way !== "hold"; $("envoyer").hidden = !free && way === "hold"; $("facon").hidden = free; $("qr").hidden = true;
   text("envoyer", way === "face" && !free ? "Utiliser Face ID ou Touch ID" : no ? "Refuser" : "Accepter"); $("envoyer").disabled = digits && way === "code" && state.locked;
   figure(String(Math.ceil(state.hold.needs)));
-  text("consigne", free ? "" : { hold: "Garde le doigt sur le bouton : les 999 autres futurs s'éteignent. Si tu lâches, ils reviennent.", face: "L'agent n'a pas ton visage, ni ton doigt.",
+  text("consigne", free ? "" : { hold: `Garde le doigt sur le bouton ${num(Math.ceil(state.hold?.needs || 5))} secondes : les 999 autres futurs s'éteignent. Si tu lâches, ils reviennent.`, face: "L'agent n'a pas ton visage, ni ton doigt.",
     app: "Entre les 6 chiffres de ton application.", code: "Entre les 6 chiffres affichés dans ton terminal." }[way]);
   if (way === "app" && !free && !state.app) {
     const [r, d] = await api("/api/app", {});

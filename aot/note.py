@@ -29,6 +29,7 @@ from .store import ROOT
 
 TZ = "Europe/Paris"
 ENOUGH = 3  # comparable days
+LATEST = 8  # the most recent ones: enough to measure, and quick
 HISTORY = pd.Timedelta(weeks=4)  # data needed before a past day to forecast it
 MAX_NOTE = 2000
 DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
@@ -114,7 +115,7 @@ def comparable(y: pd.Series, kind: str, day, known: pd.DataFrame) -> list[dict]:
     """Past days of that kind, weekday with weekday: counted over forecast, each seen from the day before."""
     local, step = _local(y.index), y.index[1] - y.index[0]
     per_day = max(1, int(round(pd.Timedelta(days=1) / step)))
-    out = []
+    out, days = [], []
     for e in known[known.kind == kind].itertuples():
         here = local.date == e.date
         if e.date >= day or (e.date.weekday() < 5) != (day.weekday() < 5) or not here.any():
@@ -122,6 +123,8 @@ def comparable(y: pd.Series, kind: str, day, known: pd.DataFrame) -> list[dict]:
         start, actual = int(np.argmax(here)), y.to_numpy()[here]
         if y.index[start] - y.index[0] < HISTORY or np.isnan(actual).mean() > 0.1 or len(actual) < per_day * 0.9:
             continue
+        days.append((e, start, actual))
+    for e, start, actual in days[-LATEST:]:
         guess = F.timestral_forecast(y.to_numpy()[:start], len(actual)).median
         seen = ~np.isnan(actual)
         if guess[seen].sum() > 0:

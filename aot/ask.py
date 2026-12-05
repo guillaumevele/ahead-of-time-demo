@@ -204,9 +204,10 @@ def run(text: str, current: dict | None, data: Store, log, tracer, llm=None, rea
                             spec |= {"series_sql": source["name"], "name": source["name"].replace("_", "-"), "part": ", ".join(source["only"].values())}
                         else:
                             y = D.series(data, spec["series_sql"])
+                        same = do == "decide" and current and all(current["spec"].get(k) == spec.get(k) for k in ("series_sql", "horizon", "kind", "part"))
                         data.close()  # one embedded ClickHouse at a time: the proposal is written in the other one
                         r = D.propose(log, spec, tracer, llm, allow_untraced, y, text if do == "note" else "",
-                                      current["id"] if do == "note" else "", reader, say)
+                                      current["id"] if do == "note" or same else "", reader, say)
                         out = {"do": "proposed", "id": r["id"]} if r["status"] == "proposed" else {"do": "answer", "text": "Je n'ai pas réussi. Redis-le avec une durée, par exemple : « pour les 7 prochains jours »."}
                 else:
                     raise ValueError("unknown action")

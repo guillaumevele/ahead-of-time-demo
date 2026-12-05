@@ -39,7 +39,7 @@ function figures() {
 /* One file a spreadsheet opens: the forecast of the decision on the page, then every decision. */
 $("telecharge").addEventListener("click", () => {
   const p = current(), n = (v) => (v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ",")), q = (s) => `"${String(s).replaceAll('"', '""')}"`;
-  const lines = [["moment", "semaine d'avant", "calme", "probable", "fort"], ...moments(p).map((r) => [r.t, n(r.before), n(r.low), n(r.mid), n(r.high)]), [], ["decision", "periode", "etat", "par", "raison"],
+  const lines = [["moment", ...["semaine d'avant", "calme", "probable", "fort"].map((h) => `${h} (${p.spec.unit})`)], ...moments(p).map((r) => [r.t, n(r.before), n(r.low), n(r.mid), n(r.high)]), [], ["decision", "periode", "etat", "par", "raison"],
     ...state.list.map((x) => { const [what, when] = brief(x); return [what, when, x.status === "proposed" ? "a decider" : x.status === "rejected" ? "refuse" : "accepte", x.decided?.by || "", x.decided?.reason || ""].map(q); })];
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.map((l) => l.join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" })); a.download = `chiffres-${p.chart.future.time[0].slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 });
