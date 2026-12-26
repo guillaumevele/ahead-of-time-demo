@@ -36,8 +36,8 @@ jobs:
         run: .venv/bin/python -m pytest -q --deselect tests/test_mcp_server.py::test_tools_over_stdio
 
   replay:
-    # The locked Apple Silicon torch wheel runs the same CPU model without CUDA.
-    runs-on: macos-15
+    # Ubuntu on purpose: macOS runners often queue for 5 to 10 minutes.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
