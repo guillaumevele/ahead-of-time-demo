@@ -35,19 +35,27 @@ def seasonal_naive(context: np.ndarray, horizon: int, season: int) -> np.ndarray
     If that value is missing, look one more season back, and so on.
     """
     if season < 1:
-        raise ValueError("season must be at least one step")  # season 0 would loop forever below
+        raise ValueError("season must be at least one step")
+    if horizon < 0:
+        raise ValueError("negative dimensions are not allowed")
     context = np.asarray(context, dtype=float)
-    n = len(context)
-    out = np.full(horizon, np.nan)
-    for k in range(horizon):
-        i = n + k - season
-        while i >= n:
-            i -= season
-        while i >= 0 and np.isnan(context[i]):
-            i -= season
-        if i >= 0:
-            out[k] = context[i]
-    return out
+    # Each position has the same history on every repetition of the season.
+    start = len(context) - season
+    width = min(horizon, season)
+    if start < 0:
+        cycle = np.full(width, np.nan)
+        if -start < width:
+            cycle[-start:] = context[:start + width]
+    else:
+        cycle = context[start:start + width].copy()
+        missing = np.isnan(cycle)
+        if missing.any():
+            for k in np.flatnonzero(missing):
+                history = context[start + k::-season]
+                found = np.flatnonzero(~np.isnan(history))
+                if found.size:
+                    cycle[k] = history[found[0]]
+    return cycle if horizon == width else np.resize(cycle, horizon)
 
 
 @lru_cache(maxsize=1)

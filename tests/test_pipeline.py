@@ -6,15 +6,7 @@ import numpy as np
 import pytest
 
 from aot import agent, approval, backtest, forecast as F, metrics as M, proof, tracing
-from aot.store import ROOT, Store
-
-
-@pytest.fixture()
-def store():
-    s = Store()
-    s.load_series()
-    yield s
-    s.close()
+from aot.store import ROOT
 
 
 @pytest.fixture()

@@ -2,10 +2,9 @@
 
 import json
 
-import numpy as np
 import pytest
 
-from aot import ask, decision, forecast as F, memo, screen, tracing
+from aot import ask, decision, memo, screen, tracing
 from aot.store import Store
 
 SPEC = {"name": "stock", "question": "Combien ?", "series_sql": "paris_bike", "horizon": 24, "unit": "vélos",
@@ -13,12 +12,7 @@ SPEC = {"name": "stock", "question": "Combien ?", "series_sql": "paris_bike", "h
 
 
 @pytest.fixture()
-def page(monkeypatch, tmp_path):
-    def fake(context, horizon):
-        m = np.full(horizon, 100.0)
-        return F.QuantileForecast(np.array([0.1, 0.5, 0.9]), np.stack([m - 10, m, m + 10], axis=1))
-
-    monkeypatch.setattr(F, "timestral_forecast", fake)
+def page(flat_forecast, tmp_path):
     db = tmp_path / "db"
     with Store.brief(db) as s:
         s.load_series("paris_bike")

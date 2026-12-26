@@ -11,10 +11,12 @@ import io
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from . import agent, approval, sources, tracing
-from . import decision as generic
-from .store import DEFAULT_DB_PATH, MORE_SERIES, SERIES, Store, regular_series
+from . import tracing
+
+if TYPE_CHECKING:
+    from .store import Store
 
 
 class _Log:
@@ -22,17 +24,24 @@ class _Log:
 
     @staticmethod
     def log_event(*args) -> None:
+        from .store import Store
+
         with Store.brief() as store:
             store.log_event(*args)
 
     @staticmethod
     def log_forecast(*args, **kw) -> None:
+        from .store import Store
+
         with Store.brief() as store:
             store.log_forecast(*args, **kw)
 
 
 def _data() -> Store:
     """Every series, in memory (no lock on the persistent database), read-only: the SQL may come from an agent."""
+    from . import sources
+    from .store import MORE_SERIES, SERIES, Store
+
     data = Store()
     for name in SERIES | MORE_SERIES:
         data.load_series(name)
@@ -41,12 +50,18 @@ def _data() -> Store:
     return data
 
 
+def _line(o: dict) -> None:
+    print(json.dumps(o, ensure_ascii=False), flush=True)
+
+
+def _page_tracer():
+    return tracing.from_env(lambda s: _line({"done" if "ms" in s else "doing": s}))
+
+
 def _ask(args) -> int:
     """One sentence from the page. Prints one JSON object per line: the steps, then the end."""
     from . import ask, memo, screen
-
-    def line(o: dict) -> None:
-        print(json.dumps(o, ensure_ascii=False), flush=True)
+    from .store import DEFAULT_DB_PATH
 
     text = sys.stdin.read()
     if text.lstrip()[:7].lower().startswith(("select ", "select\n", "with ")):  # a query pasted in the field: new data
@@ -57,9 +72,10 @@ def _ask(args) -> int:
     data = _data()
     try:
         told = memo.stories(everything[:12], data)
-        told = memo.known(told) + [{"to_remember": memo.lessons(told)}]
-        line({"end": ask.run(text, current, data, _Log(), tracing.from_env(lambda s: line({"done" if "ms" in s else "doing": s})), history=told,
-                             say=lambda step: line({"step": step}), allow_untraced=args.allow_untraced)})
+        days = memo.replayed()
+        told = memo.known(told, days=days) + [{"to_remember": memo.lessons(told, days=days)}]
+        _line({"end": ask.run(text, current, data, _Log(), _page_tracer(), history=told,
+                              say=lambda step: _line({"step": step}), allow_untraced=args.allow_untraced)})
     except (ValueError, tracing.UntracedRunError) as err:
         print(f"refused: {err}", file=sys.stderr)
         return 2
@@ -72,13 +88,11 @@ def _add(args) -> int:
     """New data (a file, or a ClickHouse query on stdin) and the first decision on them. Same output as `ask`."""
     import re
 
+    from . import decision as generic
     from . import intake
 
-    def line(o: dict) -> None:
-        print(json.dumps(o, ensure_ascii=False), flush=True)
-
-    line({"step": "data"})
-    tracer = tracing.from_env(lambda s: line({"done" if "ms" in s else "doing": s}))
+    _line({"step": "data"})
+    tracer = _page_tracer()
     try:
         if args.file:
             path = Path(args.file).resolve()
@@ -92,38 +106,37 @@ def _add(args) -> int:
             y = generic.series(data, spec["series_sql"])
         finally:
             data.close()
-        r = generic.propose(_Log(), spec, tracer, y=y, allow_untraced=args.allow_untraced, say=lambda step: line({"step": step}))
-        line({"end": {"do": "proposed", "id": r["id"], "data": source["about"]} if r["status"] == "proposed" else
-              {"do": "answer", "text": "Les données sont prêtes, mais l'agent n'a pas trouvé de proposition valable. Pose-moi une question."}})
+        r = generic.propose(_Log(), spec, tracer, y=y, allow_untraced=args.allow_untraced, say=lambda step: _line({"step": step}))
+        _line({"end": {"do": "proposed", "id": r["id"], "data": source["about"]} if r["status"] == "proposed" else
+               {"do": "answer", "text": "Les données sont prêtes, mais l'agent n'a pas trouvé de proposition valable. Pose-moi une question."}})
     except (OSError, ValueError, tracing.UntracedRunError) as err:
-        line({"end": {"do": "answer", "text": str(err)[:300] or "Je n'ai pas pu lire ces données."}})
+        _line({"end": {"do": "answer", "text": str(err)[:300] or "Je n'ai pas pu lire ces données."}})
     return 0
 
 
 def _share(args) -> int:
     """One total, several places: what each part may need. Same output as `ask`."""
     from . import screen, share
-
-    def line(o: dict) -> None:
-        print(json.dumps(o, ensure_ascii=False), flush=True)
+    from .store import DEFAULT_DB_PATH
 
     p = next((p for p in screen.proposals(DEFAULT_DB_PATH, replaced=True) if p["id"] == args.id), None)
-    tracer = tracing.from_env(lambda s: line({"done" if "ms" in s else "doing": s}))
+    tracer = _page_tracer()
     try:
         tracing.require(tracer, args.allow_untraced)
         with tracer.observe("agent", "share", input={"id": args.id}) as root:
             out = share.split(p or {}, tracer)
             root.update(output={"parts": len(out["parts"])})
         tracer.flush()
-        line({"end": {"do": "share", **out}})
+        _line({"end": {"do": "share", **out}})
     except (KeyError, ValueError, OSError, tracing.UntracedRunError) as err:
-        line({"end": {"do": "answer", "text": str(err)[:300] if isinstance(err, ValueError) else "Je ne peux pas répartir cette décision."}})
+        _line({"end": {"do": "answer", "text": str(err)[:300] if isinstance(err, ValueError) else "Je ne peux pas répartir cette décision."}})
     return 0
 
 
 def _memo(args) -> int:
     """How each decision was made, what happened, and three lessons."""
     from . import memo, screen
+    from .store import DEFAULT_DB_PATH
 
     everything = screen.proposals(DEFAULT_DB_PATH, replaced=False)
     data = _data()
@@ -131,11 +144,16 @@ def _memo(args) -> int:
         told = memo.stories(everything[:12], data)
     finally:
         data.close()
-    print(json.dumps({"stories": told, "replayed": memo.replayed(), "lessons": memo.lessons(told)}, ensure_ascii=False), flush=True)
+    days = memo.replayed()
+    _line({"stories": told, "replayed": days, "lessons": memo.lessons(told, days=days)})
     return 0
 
 
 def _propose(args) -> int:
+    from . import agent
+    from . import decision as generic
+    from .store import DEFAULT_DB_PATH, Store, regular_series
+
     try:
         if args.bundle:  # written by the MCP server: the points, never the agent's SQL
             bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
@@ -177,6 +195,9 @@ def _review(action_id: str) -> int:
     if not sys.stdin.isatty():
         print("refused: review needs an interactive terminal", file=sys.stderr)
         return 2
+    from . import approval
+    from .store import Store
+
     with Store.brief() as store:
         proposal = store.proposal(action_id)
     if proposal is None:
@@ -255,7 +276,11 @@ def main() -> int:
         from . import screen
 
         return screen.main(args.port)
+    from .store import Store
+
     if args.cmd == "sources":
+        from . import sources
+
         store = Store()
         try:
             report = sources.load(store)
@@ -268,6 +293,8 @@ def main() -> int:
         return 1 if any("error" in item for item in report) else 0
     with Store.brief() as store:
         if args.cmd == "execute":
+            from . import approval
+
             try:
                 print(approval.execute(store, args.id))
             except approval.ApprovalError as err:

@@ -15,16 +15,11 @@ KNOWN = pd.DataFrame({"date": [pd.Timestamp(d).date() for d in ("2026-02-11", "2
 
 
 @pytest.fixture()
-def y(monkeypatch):
+def y(flat_forecast):
     s = pd.Series(100.0, index=DAY)
     for d, v in zip(KNOWN.date, (50, 60, 70, 200)):
         s[pd.Timestamp(d, tz="UTC")] = v
 
-    def fake(context, horizon):
-        m = np.full(horizon, 100.0)
-        return F.QuantileForecast(np.array([0.1, 0.5, 0.9]), np.stack([m - 10, m, m + 10], axis=1))
-
-    monkeypatch.setattr(F, "timestral_forecast", fake)
     return s
 
 

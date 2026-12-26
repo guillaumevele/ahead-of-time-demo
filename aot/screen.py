@@ -17,11 +17,11 @@ could still write to the database. The operator profile of Vibe has no shell.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import mimetypes
 import os
-import re
 import secrets
 import subprocess
 import sys
@@ -154,8 +154,10 @@ def agent(args: list[str], text: str = "", waiting: bool = True) -> Iterator[dic
 
 def mark(trace_id: str | None, event: str, reason: str) -> None:
     """The person's answer becomes a score on the agent's trace in Langfuse. Never blocks the decision."""
+    if not trace_id:
+        return
     env = keys_for_agent()
-    if not trace_id or not env.get("LANGFUSE_SECRET_KEY"):
+    if not env.get("LANGFUSE_SECRET_KEY"):
         return
     try:
         from langfuse import Langfuse
@@ -190,7 +192,7 @@ def decide(db: Path | str, body: dict, receipts: Path | None = None) -> dict:
                                 reason=str(body.get("reason", "")), channel=str(body.get("how", "code"))[:20])
         result = approval.execute(store, action_id, receipts) if event == "approved" else ""
         trace = (store.proposal(action_id) or {}).get("trace_id")
-    if receipts is None:  # not in the tests
+    if receipts is None and trace:
         threading.Thread(target=mark, args=(trace, event, str(body.get("reason", ""))[:200]), daemon=True).start()
     return {"status": "executed_dry_run" if result else event, "result": result}
 
@@ -208,8 +210,8 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
 
-    def _send(self, status: int, body: bytes, kind: str = "application/json") -> None:
-        self._head(status, kind, **{"Content-Length": str(len(body))})
+    def _send(self, status: int, body: bytes, kind: str = "application/json", **headers: str) -> None:
+        self._head(status, kind, **{"Content-Length": str(len(body))}, **headers)
         self.wfile.write(body)
 
     def _json(self, status: int, data) -> None:
@@ -227,8 +229,19 @@ class _Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/proposals":
             try:
-                return self._json(200, {"proposals": proposals(self.server.db), "locked": self.server.code.locked, "mine": self._mine(),
-                                        "operator": os.environ.get("AOT_OPERATOR", ""), "project": projects.look(self.server.project) | {"id": self.server.project}, "projects": projects.every(), "app": bool(self.server.app.secret())})
+                with _DB:
+                    revision, project, db = self.server.project_revision, self.server.project, self.server.db
+                data = {"proposals": proposals(db), "locked": self.server.code.locked, "mine": self._mine(),
+                        "operator": os.environ.get("AOT_OPERATOR", ""), "project": projects.look(project) | {"id": project},
+                        "projects": projects.every(), "app": bool(self.server.app.secret())}
+                if revision != self.server.project_revision:
+                    return self._json(409, {"error": "project changed"})
+                # Another process can write to the log. Validate the entire view, including device and lock.
+                body = json.dumps(data, ensure_ascii=False).encode()
+                tag = '"' + hashlib.sha256(body).hexdigest() + '"'
+                if self.headers.get("If-None-Match") == tag:
+                    return self._head(304, "application/json", ETag=tag, Vary="X-Device")
+                return self._send(200, body, ETag=tag, Vary="X-Device")
             except Exception as exc:
                 return self._json(503, {"error": str(exc).splitlines()[0][:200]})
         target = (WEB / (path.lstrip("/") or "index.html")).resolve()
@@ -346,14 +359,25 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _share(self, action_id: str) -> None:
         """How much for each part: worked out aside, once, so that a question never waits for it."""
-        self._head(200, "application/x-ndjson; charset=utf-8")
+        with _DB:
+            key = (self.server.project, action_id)
+            revision = self.server.project_revision
         with self.server.sharing:
-            if action_id not in self.server.splits:
-                for item in self.server.agent(["share", action_id], "", False):
-                    if "end" in item:
-                        self.server.splits[action_id] = item
+            item = self.server.splits.get(key)
+            if item is None and revision == self.server.project_revision:
+                for message in self.server.agent(["share", action_id], "", False):
+                    if "end" in message:
+                        item = message
+            # The worker reads the current project on startup. Even a switch back invalidates its result.
+            with _DB:
+                changed = revision != self.server.project_revision
+                if item and not changed:
+                    self.server.splits[key] = item
+        if changed:
+            return self._json(409, {"error": "project changed"})
         try:
-            item = self.server.splits.get(action_id) or {"end": {"do": "answer", "text": "Je ne peux pas répartir cette décision."}}
+            self._head(200, "application/x-ndjson; charset=utf-8")
+            item = item or {"end": {"do": "answer", "text": "Je ne peux pas répartir cette décision."}}
             self.wfile.write(json.dumps(item, ensure_ascii=False).encode() + b"\n")
         except ConnectionError:
             pass
@@ -388,12 +412,14 @@ class Screen(ThreadingHTTPServer):
         self.sharing, self.splits = threading.Lock(), {}
         self.keys, self.holds, self.app = Passkeys(os.environ.get("AOT_ORIGIN", "")), Holds(), Authenticator()
         self.project = projects.current()
+        self.project_revision = 0
         self.device = os.environ.get("AOT_DEVICE") or secrets.token_urlsafe(18)
 
     def open(self, name: str) -> str:
         """The page, and every agent started from now on, work on this project."""
-        db, kit = projects.places(projects.choose(name))
         with _DB:
+            db, kit = projects.places(projects.choose(name))
+            self.project_revision += 1
             self.project, self.db, intake.sources.KIT = name, db, kit
         if _waiting:  # it was loaded with the other project
             while _waiting:

@@ -88,21 +88,23 @@ def replayed() -> list[dict]:
     return out
 
 
-def known(told: list[dict]) -> list[dict]:
+def known(told: list[dict], *, days: list[dict] | None = None) -> list[dict]:
     """The decisions that got an answer, and the replayed days: what the agent may talk about and learn from."""
     given = facts([s for s in told if s["status"] != "proposed"])
-    for r in replayed():
+    if days is None:
+        days = replayed()
+    for r in days:
         given.append({"id": r["id"], "day": r["label"], "steps": [
             f"La prévision seule : {fr(r['forecast'])}. Corrigée parce que c'était férié : {fr(r['corrected'])}. Compté ce jour-là : {fr(r['counted'])}.",
             f"Le jour a fait {100 - r['share']} % de moins que la prévision seule." + (f" Il a plu {r['rain']:g} heures." if r["rain"] is not None else ""),
             "La correction a rapproché du réel." if r["helped"] else "La correction a trop baissé : sans elle, c'était plus juste."]})
-    if days := replayed():
+    if days:
         ranked = ", ".join(f"{r['label']} {100 - r['share']} % de moins" for r in sorted(days, key=lambda r: r["share"]))
         given.append({"id": days[0]["id"], "day": "tous les jours fériés rejoués", "steps": [f"Du plus fort au plus faible, par rapport à la prévision seule : {ranked}."]})
     return given
 
 
-def lessons(told: list[dict]) -> list[dict]:
+def lessons(told: list[dict], *, days: list[dict] | None = None) -> list[dict]:
     """Three things to remember, written by code: a model generalised wrongly from the same facts (2026-12-04)."""
     out = []
     for s in told:
@@ -110,7 +112,7 @@ def lessons(told: list[dict]) -> list[dict]:
             out.append({"title": "Le message de l'équipe a compté", "id": s["id"],
                         "text": f"Sans lui, on prévoyait {fr(s['before'])} {s['unit']}. Il y en a eu {fr(s['real'])}."})
             break
-    days = sorted(replayed(), key=lambda r: r["share"])
+    days = sorted(replayed() if days is None else days, key=lambda r: r["share"])
     if len(days) > 1:
         low, high, wet = days[0], days[-1], max(days, key=lambda r: r["rain"] or 0)
         out.append({"title": "Les jours fériés ne se ressemblent pas", "id": low["id"],

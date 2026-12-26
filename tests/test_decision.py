@@ -6,18 +6,9 @@ import numpy as np
 import pytest
 
 from aot import approval, decision, forecast as F, proof, tracing
-from aot.store import Store
 
 HOURLY = "SELECT toStartOfHour(ts) AS t, avg(value) AS v FROM aot.raw WHERE series = 'fr_load' GROUP BY t ORDER BY t"
 needs_cli = pytest.mark.skipif(not proof.CLI.exists(), reason="agent-proof CLI not installed")
-
-
-@pytest.fixture()
-def store():
-    s = Store()
-    s.load_series()
-    yield s
-    s.close()
 
 
 @pytest.fixture()

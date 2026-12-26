@@ -19,8 +19,11 @@ VIBE_ANSWER = (
 @pytest.fixture(scope="module")
 def result():
     s = Store()
-    s.load_series("fr_load")
-    y = s.hourly("fr_load")
+    try:
+        s.load_series("fr_load")
+        y = s.hourly("fr_load")
+    finally:
+        s.close()
     return trends.analyse(y.index, y.to_numpy())
 
 

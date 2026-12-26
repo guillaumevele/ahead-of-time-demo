@@ -22,6 +22,20 @@ def french_sales(path):
     pd.DataFrame(rows, columns=["Date", "Magasin", "Qté", "Prix"]).to_csv(path, sep=";", index=False, encoding="utf-8-sig")
 
 
+def test_group_counts_and_date_bounds_share_one_scan(tmp_path):
+    queries = []
+    with Store.brief(tmp_path / "db") as store:
+        def run(sql):
+            queries.append(sql)
+            return store.session.query(sql, "DataFrame")
+
+        table = "(SELECT toDateTime('2026-01-01','UTC') + number*60 AS t, if(number%2,'A','B') AS n, number%7 AS units FROM numbers(30000))"
+        df = intake.summary(run, table, None)
+        assert len(df) == 1000 and df.units.sum() == sum(i % 7 for i in range(30000))
+        assert set(df.n) == {"A", "B"}
+        assert len(queries) == 3  # sample, bounds and cardinalities, aggregation
+
+
 def test_a_french_file_is_understood_and_loaded(kit):
     french_sales(kit / "Ventes (3).csv")
     path = intake.keep("Ventes (3).csv", (kit / "Ventes (3).csv").read_bytes())
@@ -123,7 +137,8 @@ def test_amounts_are_numbers_and_codes_stay_codes():
     df = pd.DataFrame({"d": ["2026-01-01", "2026-01-02"], "ca": ["1 234,50 €", "900,00 €"], "us": ["$1,234.50", "$900.00"], "code": ["0042", "0043"]})
     out = tidy.tidy(df)
     assert list(out.ca) == [1234.5, 900.0] and list(out.us) == [1234.5, 900.0] and list(out.code) == ["0042", "0043"]
-    assert tidy.tidy(df[["d", "code"]]) is not None
+    clean = df[["d", "code"]]
+    assert tidy.tidy(clean) is clean
 
 
 def test_too_little_data_says_so(kit):

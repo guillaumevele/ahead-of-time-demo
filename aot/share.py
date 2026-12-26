@@ -15,7 +15,7 @@ import pandas as pd
 from . import forecast as F
 from . import note as N
 from . import sources
-from .store import MAX_POINTS, Store, regular_series
+from .store import MAX_POINTS, regular_series
 
 MOST = 8  # parts shown; the others are kept together
 
@@ -27,14 +27,11 @@ def split(p: dict, tracer) -> dict:
     if not cuts:
         raise ValueError("Ces données ne sont pas découpées par lieu ou par produit.")
     column = min(cuts, key=lambda c: len(cuts[c]))
-    store = Store()
-    try:
-        df = sources._read_file(store, source)
-    finally:
-        store.close()
+    df = sources._read_file(None, source)
     ch, horizon = p["chart"], p["spec"]["horizon"]
     start = pd.Timestamp(ch["future"]["time"][0])
-    size = df.groupby(df[column].astype(str))[source["value"]].sum().sort_values(ascending=False)
+    groups = df.groupby(df[column].astype(str))
+    size = groups[source["value"]].sum().sort_values(ascending=False)
     names = [str(n) for n in size.index[:MOST]]
     spread, parts, told = (p.get("tested") or {}).get("spread", 1.0), [], p.get("context")
     known = N.events() if told else None
@@ -42,7 +39,7 @@ def split(p: dict, tracer) -> dict:
         known = known[(known.kind == told["kind"]) & (known.date < pd.Timestamp(told["date"]).date())].tail(9)
     for name in names:
         with tracer.observe("tool", "timestral.part", input={column: name, "horizon": horizon}) as obs:
-            y = sources.to_series(df[df[column].astype(str) == name], source)
+            y = sources.to_series(groups.get_group(name), source)
             y = y[y.index < start]
             end = start - (y.index[1] - y.index[0])
             y = y.reindex(pd.date_range(y.index[0], end, freq=y.index[1] - y.index[0]), fill_value=0.0 if source["empty"] == "zero" else None).iloc[-(MAX_POINTS - 24):]

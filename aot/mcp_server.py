@@ -23,7 +23,6 @@ import subprocess
 import tempfile
 import threading
 import os
-import re
 import sys
 import uuid
 
@@ -298,13 +297,13 @@ def forecast(sql: str, horizon: int = 24, season: int | None = None) -> dict:
         index, values = _hourly(sql)
     except Exception as exc:
         raise _refusal(exc) from exc
-    fc = F.timestral_forecast(values, horizon)
     step = index[1] - index[0]
-    future = pd.date_range(index[-1] + step, periods=horizon, freq=step)
     if season is None:
         season = int(round(pd.Timedelta(weeks=1) / step))
     if not 1 <= season <= len(values):
         raise ToolError(f"season must be between 1 and {len(values)} steps (the length of the series), got {season}")
+    fc = F.timestral_forecast(values, horizon)
+    future = pd.date_range(index[-1] + step, periods=horizon, freq=step)
     naive = F.seasonal_naive(values, horizon, season)
     rnd = lambda a: [None if np.isnan(x) else round(float(x), 3) for x in a]  # noqa: E731
     return {
