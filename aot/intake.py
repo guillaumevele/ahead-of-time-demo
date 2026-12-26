@@ -218,7 +218,8 @@ def add(origin: dict, name: str, reader=None, tracer=None) -> tuple[dict, dict]:
         store = Store()
         try:
             if where := condense.table(Path(origin["file"])):
-                big = summary(lambda sql: store.session.query(sql, "DataFrame"), where, tracer)
+                # a time written without a zone is a time of Paris, whatever the zone of the machine
+                big = summary(lambda sql: store.session.query(f"{sql} SETTINGS session_timezone = 'Europe/Paris'", "DataFrame"), where, tracer)
             df = sources._read_file(store, with_name) if big is None else big
         finally:
             store.close()

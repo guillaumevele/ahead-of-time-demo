@@ -152,3 +152,15 @@ def test_action_template_is_plain_text_replacement(store, stub_timestral):
 def test_series_can_be_named_instead_of_queried(store, stub_timestral):
     r = run(store, QUANTITY | {"series_sql": "fr_load"}, answering(value=5))
     assert r["status"] == "proposed"
+
+
+def test_every_forecast_lands_in_clickhouse_with_its_time_and_model_size(store, stub_timestral, monkeypatch):
+    monkeypatch.setattr(decision.unseen, "score", lambda *a, **k: None)
+    r = run(store, QUANTITY, answering(value=1000))
+    kept = store.forecasts(r["id"])
+    assert set(kept.stage) == {"timestral", "final"}
+    assert len(kept) == 2 * 8 * 3  # two stages, 8 steps, 3 levels
+    assert set(kept.model_size) == {"123M"} and set(kept.series) == {"test"}
+    median = kept[(kept.stage == "timestral") & (kept.level == 0.5)].sort_values("step").value.to_numpy()
+    assert median == pytest.approx(100 + 10 * np.abs(np.arange(8) - 3.5))
+    assert kept.made_at.notna().all()
