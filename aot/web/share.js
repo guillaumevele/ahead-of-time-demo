@@ -2,7 +2,8 @@
 /* One total, several places. Towers of squares: move the total, and the squares go where they are needed most.
    Every place always has the same chance to have enough. */
 
-const splits = new Map(); // by proposal
+const splitKey = (p) => `${state.project}:${p?.id}`;
+const splits = new Map();
 const sharing = new Set();
 
 /* How much for each, when there are `total` to share: the same level of luck for all, found by halving. */
@@ -34,16 +35,24 @@ function towers(s, p) {
 }
 
 async function prepare_split(p) { // quietly: the person can go on talking
-  if (!splittable(p) || splits.has(p.id) || sharing.has(p.id)) return;
-  sharing.add(p.id);
-  try { for await (const x of lines("/api/share", { id: p.id })) if (x.end?.do === "share") splits.set(p.id, x.end); else if (x.end) splits.set(p.id, null); } catch { /* asked again when the figures open */ }
-  sharing.delete(p.id);
-  if (document.body.dataset.vue === "memo" && current()?.id === p.id) share(p);
+  const key = splitKey(p);
+  if (!splittable(p) || splits.has(key) || sharing.has(key)) return;
+  sharing.add(key);
+  try {
+    for await (const x of lines("/api/share", { id: p.id })) {
+      if (key !== splitKey(p)) return;
+      if (x.end) splits.set(key, x.end.do === "share" ? x.end : null);
+    }
+  } catch { /* retry when the figures reopen */ }
+  finally { sharing.delete(key); }
+  if (document.body.dataset.vue !== "memo" || splitKey(current()) !== key) return;
+  if (splits.has(key)) share(p);
+  else $("partage").hidden = true; // an empty stream must not immediately start another request
 }
 const splittable = (p) => p?.kind === "quantity" && p.spec.parts?.length && p.spec.aggregate !== "max" && !p.spec.part;
 
 function share(p) {
-  const s = splits.get(p?.id), can = splittable(p) && s !== null;
+  const s = splits.get(splitKey(p)), can = splittable(p) && s !== null;
   $("partage").hidden = !can; if (!can) return;
   text("partage-titre", s ? `Combien pour chaque ${s.column.replaceAll("_", " ").toLowerCase()} ?` : "Combien pour chacun ? Je regarde chaque lieu.");
   $("partage-suite").hidden = !s;

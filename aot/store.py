@@ -220,20 +220,34 @@ class Store:
         return len(rows)
 
     def forecasts(self, forecast_id: str | None = None) -> pd.DataFrame:
-        where = f"WHERE forecast_id = '{forecast_id}'" if forecast_id and re.fullmatch(r"[0-9a-z_-]+", forecast_id) else ""
-        return self.session.query(f"SELECT * FROM aot.forecasts {where} ORDER BY made_at, stage, step, level", "DataFrame")
+        where = "" if forecast_id is None else "WHERE forecast_id = unhex({id:String})"
+        return self.session.query(
+            f"SELECT * FROM aot.forecasts {where} ORDER BY made_at, stage, step, level", "DataFrame",
+            params=None if forecast_id is None else self._id(forecast_id),
+        )
+
+    @staticmethod
+    def _id(value: str) -> dict[str, str]:
+        # ClickHouse interprets backslash escapes even in String parameters.
+        return {"id": value.encode().hex()}
 
     def events(self, action_id: str | None = None) -> pd.DataFrame:
+        # Keep the original row indices in the public history, even when filtered.
         df = self.session.query(
             "SELECT id, event, ts, actor, payload FROM aot.action_log ORDER BY ts", "DataFrame"
         )
-        return df[df.id == action_id] if action_id else df
+        return df if action_id is None else df[df.id == action_id]
 
     def status(self, action_id: str) -> str | None:
-        ev = self.events(action_id)
+        ev = self.session.query(
+            "SELECT event FROM aot.action_log WHERE id = unhex({id:String}) ORDER BY ts",
+            "DataFrame", params=self._id(action_id),
+        )
         return None if ev.empty else str(ev.event.iloc[-1])
 
     def proposal(self, action_id: str) -> dict | None:
-        ev = self.events(action_id)
-        ev = ev[ev.event == "proposed"]
+        ev = self.session.query(
+            "SELECT payload FROM aot.action_log WHERE id = unhex({id:String}) AND event = 'proposed' ORDER BY ts LIMIT 1",
+            "DataFrame", params=self._id(action_id),
+        )
         return None if ev.empty else json.loads(ev.payload.iloc[0])

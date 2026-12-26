@@ -33,7 +33,7 @@ def load(store: Store, folder: Path = LIVE) -> int:
         q(f"""INSERT INTO aot.velib_stations SELECT JSONExtractUInt(s, 'station_id'), JSONExtractString(s, 'stationCode'),
               JSONExtractString(s, 'name'), JSONExtractFloat(s, 'lat'), JSONExtractFloat(s, 'lon'), JSONExtractUInt(s, 'capacity')
               FROM (SELECT arrayJoin(JSONExtractArrayRaw(json, 'data', 'stations')) AS s FROM file('{info}', JSONAsString))""")
-    seen = set(q("SELECT DISTINCT toString(ts) AS t FROM aot.velib_status", "DataFrame").t) if store else set()
+    seen = set(q("SELECT DISTINCT toString(ts) AS t FROM aot.velib_status", "DataFrame").t)
     new = [p for p in sorted(glob.glob(str(folder / "status-*.json")))
            if pd.Timestamp(Path(p).stem.removeprefix("status-")).strftime("%Y-%m-%d %H:%M:%S") not in seen and Path(p).stat().st_size > 1000]
     for p in new:

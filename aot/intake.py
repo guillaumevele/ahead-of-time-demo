@@ -12,6 +12,7 @@ import os
 import re
 import time as clock
 import warnings
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
@@ -94,11 +95,7 @@ def part(name: str, only: dict) -> tuple[dict, pd.Series]:
         raise ValueError(f"only these parts exist: {json.dumps(known, ensure_ascii=False)[:600]}")
     s = base | {"name": slug(f"{base.get('root', name)} {' '.join(clean.values())}"), "only": clean, "root": base.get("root", name),
                 "about": f"{base.get('about', name)}, {', '.join(clean.values())}"}
-    store = Store()
-    try:
-        y = sources.to_series(sources._read_file(store, s), s).iloc[-(MAX_POINTS - 24):].dropna()
-    finally:
-        store.close()
+    y = sources.to_series(sources._read_file(None, s), s).iloc[-(MAX_POINTS - 24):].dropna()
     (sources.KIT / f"{s['name']}.source.json").write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
     return s, regular_series(y.index, y.to_numpy())
 
@@ -158,13 +155,12 @@ def describe(df: pd.DataFrame, name: str, reader=None, tracer=None) -> tuple[dic
         said = {}
     word = lambda k, default: (str(said.get(k) or "").replace("—", ",").strip() or default)[:160]  # noqa: E731
     unit = word("unit", str(said.get("value") or values[0]).replace("_", " "))
-    empty = {}
-    if said.get("agg", "sum") == "sum":  # nothing sold, nobody called: closed, not unknown
-        y = sources.to_series(df, probe | {"value": said.get("value") or values[0], "agg": "sum", "empty": "missing"})
-        empty = {"empty": "zero"} if y.isna().mean() > 0.1 else {}
-    source = probe | empty | {"value": said.get("value") or values[0], "agg": said.get("agg") if said.get("agg") in ("sum", "avg") else "sum",
-                                           "about": word("about", name), "unit": unit}
-    steps = int(sources.to_series(df, {"empty": "missing"} | source).notna().sum())
+    choice = {"value": said.get("value") or values[0], "agg": said.get("agg") if said.get("agg") in ("sum", "avg") else "sum"}
+    y = sources.to_series(df, probe | choice | {"empty": "missing"})
+    # When gaps represent closed hours, every bin counts, including the zeroes.
+    closed = said.get("agg", "sum") == "sum" and y.isna().mean() > 0.1
+    source = probe | ({"empty": "zero"} if closed else {}) | choice | {"about": word("about", name), "unit": unit}
+    steps = len(y) if closed else int(y.notna().sum())
     if steps < 30:
         raise ValueError(f"Il n'y a que {steps} {dict(hour='heures', day='jours', week='semaines')[step]} dans ces données. Il m'en faut au moins 30.")
     source["parts"] = parts(df, time, source["value"])
@@ -215,14 +211,11 @@ def add(origin: dict, name: str, reader=None, tracer=None) -> tuple[dict, dict]:
     with_name = origin | {"name": slug(name)}
     big = None
     if origin.get("file"):
-        store = Store()
-        try:
-            if where := condense.table(Path(origin["file"])):
+        if where := condense.table(Path(origin["file"])):
+            with closing(Store()) as store:
                 # a time written without a zone is a time of Paris, whatever the zone of the machine
                 big = summary(lambda sql: store.session.query(f"{sql} SETTINGS session_timezone = 'Europe/Paris'", "DataFrame"), where, tracer)
-            df = sources._read_file(store, with_name) if big is None else big
-        finally:
-            store.close()
+        df = sources._read_file(None, with_name) if big is None else big
     else:
         run = lambda sql: sources._read_cloud(with_name | {"cloud_sql": sql})  # noqa: E731
         inner = f"({origin['cloud_sql']})"

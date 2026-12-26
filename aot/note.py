@@ -113,12 +113,14 @@ def read(text: str, days: list, kinds: list[str], llm) -> dict:
 
 def comparable(y: pd.Series, kind: str, day, known: pd.DataFrame) -> list[dict]:
     """Past days of that kind, weekday with weekday: counted over forecast, each seen from the day before."""
-    local, step = _local(y.index), y.index[1] - y.index[0]
+    dates, step = _local(y.index).date, y.index[1] - y.index[0]
     per_day = max(1, int(round(pd.Timedelta(days=1) / step)))
     out, days = [], []
     for e in known[known.kind == kind].itertuples():
-        here = local.date == e.date
-        if e.date >= day or (e.date.weekday() < 5) != (day.weekday() < 5) or not here.any():
+        if e.date >= day or (e.date.weekday() < 5) != (day.weekday() < 5):
+            continue
+        here = dates == e.date
+        if not here.any():
             continue
         start, actual = int(np.argmax(here)), y.to_numpy()[here]
         if y.index[start] - y.index[0] < HISTORY or np.isnan(actual).mean() > 0.1 or len(actual) < per_day * 0.9:
@@ -162,9 +164,9 @@ def replay() -> pd.DataFrame:
     finally:
         store.close()
     y, known, rows = regular_series(df.t, df.v), events(), []
-    local = _local(y.index)
+    dates = _local(y.index).date
     for e in known.itertuples():
-        here = local.date == e.date
+        here = dates == e.date
         if e.date.weekday() > 4 or here.sum() < 23 or np.isnan(y.to_numpy()[here]).any():
             continue
         before = y.iloc[: int(np.argmax(here))]

@@ -25,7 +25,7 @@ const Ronron = (() => {
     // he reads the team's note, line after line
     read: (f) => [...block(["ppppp", "pqqqp", "ppppp", "pqqpp", "ppppp"], 3, 6), [3 + (f % 5), 7 + 2 * (Math.floor(f / 5) % 2), "r"], [2, 8, "l"], [8, 8, "d"]],
     // he looks for days like this one: the calendar turns
-    compare: (f) => [...block(["rrrrr", "sssss", "sssss", "sssss", "sssss"], 3, 6), ...[[4, 8], [6, 8], [4, 9], [6, 9]].map(([x, y], i) => [x + (i === f % 4 ? 0 : 0), y, i === f % 4 ? "v" : "h"]), ...(f % 4 === 3 ? block(["sssss"], 3, 5) : [])],
+    compare: (f) => [...block(["rrrrr", "sssss", "sssss", "sssss", "sssss"], 3, 6), ...[[4, 8], [6, 8], [4, 9], [6, 9]].map(([x, y], i) => [x, y, i === f % 4 ? "v" : "h"]), ...(f % 4 === 3 ? block(["sssss"], 3, 5) : [])],
     // he looks ahead: the futures move in the ball
     forecast: (f) => [...block([".aaa.", "aaaaa", "aaaaa", "aaaaa", ".aaa."], 3, 5), ...[0, 1, 2, 3].map((i) => [3 + i + (f % 2), 7 + [0, 1, -1, 0][(i + f) % 4], i % 2 ? "v" : "r"]), ...block(["kkk"], 4, 10), [2, 8 - (f % 2), "l"], [8, 7 + (f % 2), "d"]],
     // he writes the proposal: the paws take turns
@@ -92,8 +92,7 @@ const Ronron = (() => {
       pose({ task: "think", f: 0, eyes: 1, head: 0, jump: 0, squash: 0 });
       beat = setInterval(() => {
         f++;
-        const low = at.task !== "think";
-        if (!still.matches) pose({ f, x: at.task === "decide" ? 0 : [-1, 0, 1, 0][Math.floor(f / 2) % 4], y: low && f % 12 < 10 ? 0 : 0, eyes: f % 14 ? 1 : 0, tail: Math.floor(f / 2) % 2 });
+        if (!still.matches) pose({ f, x: at.task === "decide" ? 0 : [-1, 0, 1, 0][Math.floor(f / 2) % 4], y: 0, eyes: f % 14 ? 1 : 0, tail: Math.floor(f / 2) % 2 });
       }, 170);
     },
     step(name) { if (beat && TASKS[name]) pose({ task: name }); },

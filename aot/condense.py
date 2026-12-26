@@ -34,7 +34,7 @@ def query(run: Run, table: str, time_column, value_columns, guess) -> tuple[str,
     if time not in df.columns:  # the day and the hour in several columns: small files only
         return None
     c, raw = name(time), df[time]
-    if (seconds := tidy.epoch(str(time), raw) if pd.api.types.is_numeric_dtype(raw) else None) is not None:
+    if pd.api.types.is_numeric_dtype(raw) and tidy.epoch(str(time), raw) is not None:
         k = next(k for k in (1, 10**3, 10**6, 10**9) if 6e8 * k <= pd.to_numeric(raw).median() <= 2.5e9 * k)
         t, exact = f"toDateTime(intDiv({c}, {k}), 'UTC')", True
     elif pd.api.types.is_datetime64_any_dtype(raw):
@@ -45,11 +45,11 @@ def query(run: Run, table: str, time_column, value_columns, guess) -> tuple[str,
         numbers = [v for v in value_columns(clean) if v in df.columns and pd.api.types.is_numeric_dtype(df[v])][:6]
     except ValueError:
         numbers = []
-    (rows, first, last), = run(f"SELECT count() AS n, min({t}) AS a, max({t}) AS b FROM {table}").itertuples(index=False)
     kinds = [k for k in df.columns if k != time and k not in numbers and 2 <= df[k].astype(str).nunique() <= KINDS]
-    if kinds:
-        many = run(f"SELECT {', '.join(f'uniq({name(k)}) AS u{i}' for i, k in enumerate(kinds))} FROM {table}").iloc[0]
-        kinds = [k for k, u in zip(kinds, many) if 2 <= u <= KINDS][:1]
+    # Aliases such as 'n' would shadow input columns inside the other aggregates.
+    counts = "".join(f", uniq({name(k)})" for k in kinds)
+    (rows, last, *many), = run(f"SELECT count(), max({t}){counts} FROM {table}").itertuples(index=False)
+    kinds = [k for k, u in zip(kinds, many) if 2 <= u <= KINDS][:1]
     cut = f", toString({name(kinds[0])}) AS {name(kinds[0])}" if kinds else ""
     said = "".join(f", {'avg' if guess(str(v)) == 'avg' else 'sum'}({name(v)}) AS {name(v)}" for v in numbers)
     end = pd.Timestamp(last)
