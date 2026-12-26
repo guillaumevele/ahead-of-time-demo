@@ -26,7 +26,7 @@ jobs:
           uv sync --frozen
           npm ci
       - name: Tests (no network, no model weights)
-        run: uv run pytest -q
+        run: uv run pytest -q --deselect tests/test_mcp_server.py::test_tools_over_stdio
       - name: Cache Timestral weights
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
         with:
@@ -34,3 +34,5 @@ jobs:
           key: timestral-123m-5a147287addda85f6acd8da3fb8858fe9af7e8f7
       - name: Replay the preregistered backtest on the frozen data
         run: uv run python -m aot.backtest --check
+      - name: The MCP server through the real protocol (needs the weights, now on disk)
+        run: uv run pytest -q tests/test_mcp_server.py
