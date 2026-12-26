@@ -71,5 +71,9 @@ def about(name: str) -> str:
 
 def every() -> list[dict]:
     """The example first, then the others, the newest on top."""
-    others = sorted((p for p in HOME.glob("*") if p.is_dir()), key=lambda p: p.stat().st_birthtime, reverse=True) if HOME.exists() else []
+    def born(p: Path) -> float:
+        s = p.stat()
+        return getattr(s, "st_birthtime", s.st_mtime)  # Linux does not give the birth of a folder
+
+    others = sorted((p for p in HOME.glob("*") if p.is_dir()), key=born, reverse=True) if HOME.exists() else []
     return [{"id": n, "about": about(n)} | look(n) for n in [*(p.name for p in others), EXAMPLE]]
