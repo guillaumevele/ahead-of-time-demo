@@ -68,10 +68,6 @@ MEANINGS = {
 }
 
 
-def _norm(text: str) -> str:
-    return unicodedata.normalize("NFC", text)
-
-
 def _flatten(obj, path="") -> list[tuple[str, object]]:
     out = []
     if isinstance(obj, dict):
@@ -145,7 +141,7 @@ def check(answer: str, result: dict) -> dict:
     values = {path: v for v, path in numbers}
     claims, unmatched, mislabels = [], [], []
 
-    for sentence in _sentences(_norm(answer)):
+    for sentence in _sentences(unicodedata.normalize("NFC", answer)):
         rest = sentence
         found = []  # (kind, text, paths)
         for m in _ISO.finditer(sentence):

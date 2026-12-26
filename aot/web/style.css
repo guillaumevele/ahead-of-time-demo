@@ -15,7 +15,6 @@ body[data-style="sobre"] {
   --accent: var(--marque); --accent-fort: var(--marque-fort); --sur-accent: #ffffff; --ligne: #10173a;
   --suffit: var(--marque); --suffit-loin: var(--marque-loin); --manque: #e4590c; --manque-loin: #ffbe85; --eteint: #b4bad0; --creneau: rgb(35 56 217 / .1);
   --collier: var(--marque); --rond: 0; --chat: 105px;
-  --px: calc(var(--chat) / 15); --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); /* one square of Ronron */
 }
 /* Graphic: everything the machine works out is made of squares. */
 body[data-style="graphique"] {
@@ -23,7 +22,11 @@ body[data-style="graphique"] {
   --accent: #ff8f1f; --accent-fort: #ffa64a; --sur-accent: #0c1440; --ligne: #0c1440;
   --suffit: #ffffff; --suffit-loin: var(--marque-loin); --manque: #ff9a2e; --manque-loin: #ffc978; --eteint: var(--marque-loin); --creneau: rgb(255 154 46 / .34);
   --collier: #ffffff; --rond: 0; --chat: 120px;
-  --px: calc(var(--chat) / 15); --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); /* one square of Ronron */
+}
+body[data-style="sobre"], body[data-style="graphique"] { --px: calc(var(--chat) / 15); }
+body[data-style="sobre"], body[data-style="graphique"],
+#idees button, .sujets button, #arrives button, #ps-liste i {
+  --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); /* one square of Ronron */
 }
 /* Only the yes changes the light: night falls while the other futures go out. */
 body[data-state="fait"][data-vue="decider"] {
@@ -50,7 +53,7 @@ ul, ol { list-style: none; padding: 0; }
 /* ---------- menu ---------- */
 
 aside { grid-area: 1 / 1; padding: 4.4vh 0 0 clamp(20px, 2.2vw, 44px); min-height: 0; display: flex; flex-direction: column; gap: 3vh; }
-#onglets { display: flex; gap: 1.1em; font-size: 1.3em; font-weight: 700; letter-spacing: -.022em; }
+#onglets { display: flex; gap: .6em; font-size: .9em; font-weight: 700; letter-spacing: -.022em; }
 #onglets button { color: var(--doux); padding-bottom: .12em; }
 #onglets button[aria-selected="true"] { color: var(--craie); box-shadow: 0 .2em 0 var(--accent); }
 #liste { overflow: auto; scrollbar-width: none; display: grid; gap: 1.1em; align-content: start; min-height: 0; padding: 4px 0 1em 4px; margin-left: -4px; }
@@ -115,7 +118,6 @@ mark { background: var(--equipe); color: var(--encre); padding: .05em .28em; mar
 body:not(.essai) #retour { display: none; }
 #gestes { display: grid; grid-template-columns: auto auto; gap: .6em .7em; text-align: center; }
 #gestes p { grid-column: 1 / -1; width: 0; min-width: 100%; font-size: .94em; color: var(--doux); }
-#gestes a { color: inherit; pointer-events: auto; white-space: nowrap; }
 body:not([data-state="question"]) #gestes { display: none; }
 .capsule { background: var(--voile); clip-path: var(--coin); border-radius: var(--rond); font-size: 1.26em; font-weight: 700; letter-spacing: -.018em; line-height: 1; padding: .78em 1.2em .82em; white-space: nowrap; text-align: center; }
 .capsule:hover { background: var(--voile-fort); }
@@ -144,7 +146,6 @@ body[data-state="fait"] #coche { display: block; }
 #idees button { background: var(--voile); clip-path: var(--coin); border-radius: var(--rond); padding: .42em .85em; font-size: .92em; font-weight: 600; white-space: nowrap; }
 #idees button:hover { background: var(--voile-fort); }
 #idees button:focus-visible { outline: 0; box-shadow: inset 0 0 0 4px var(--accent); }
-[data-style="sobre"] #saisie { box-shadow: 0 0 0 1.5px #c3c9de; }
 #saisie { overflow: hidden; grid-area: 2 / 2 / auto / 4; display: flex; align-items: end; margin: 0 clamp(20px, 3.4vw, 70px) 2.6vh clamp(12px, 1.6vw, 34px); background: var(--papier); color: var(--encre); clip-path: var(--coin); border-radius: var(--rond); }
 #phrase { flex: 1; min-width: 0; font: inherit; font-size: 1.12em; letter-spacing: inherit; line-height: 1.4; color: inherit; background: none; border: 0; outline: 0; resize: none; padding: .78em 1em; field-sizing: content; max-height: 8lh; }
 #phrase::placeholder { color: #4d5580; opacity: 1; }
@@ -263,7 +264,7 @@ body.cherche #saisie { background: linear-gradient(var(--accent) 0 0) 0 100% / 2
 
 /* ---------- why: the steps, and their proof ---------- */
 
-#onglets { gap: .6em; font-size: .9em; } #titre { outline: 0; }
+#titre { outline: 0; }
 #raisons { grid-area: 1 / 2; min-height: 0; padding: 4.4vh clamp(20px, 3.4vw, 70px) 2vh clamp(12px, 1.6vw, 34px); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr); gap: 2.4vh 2em; }
 #quoi { grid-column: 1 / -1; font-size: 2em; font-weight: 800; letter-spacing: -.035em; }
 #etapes { overflow: auto; scrollbar-width: none; align-content: start; display: grid; }
@@ -327,7 +328,7 @@ body[data-state="fait"] #coche { stroke: var(--suffit-loin); }
 :is(.capsule, #idees button, #envoi-phrase):active { transform: translateY(calc(var(--px) * .6)); --ombre: transparent; transition: none; }
 #envoi-phrase { padding: .98em 1.4em; }
 
-#idees button, .sujets button, #arrives button, #ps-liste i { --px: 4px; --coin: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); } /* a small label, smaller squares */
+#idees button, .sujets button, #arrives button, #ps-liste i { --px: 4px; } /* a small label, smaller squares */
 #raisons { position: relative; } #langfuse { position: absolute; right: clamp(20px, 3.4vw, 70px); top: calc(4.4vh + .7em); color: var(--doux); }
 #piles .reste { fill: #ffd0a1; } [data-style="graphique"] #piles .reste { fill: var(--voile-fort); }
 

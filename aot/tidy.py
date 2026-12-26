@@ -34,9 +34,9 @@ def records(path: Path) -> pd.DataFrame | None:
 
 def number(col: pd.Series) -> pd.Series | None:
     """"1 234,50 €" and "12 %" are numbers; a plain code such as 0042 stays a code."""
-    s = col.astype("string").str.replace(r"[\s  €$£%]", "", regex=True)
     if not col.dropna().head(500).astype(str).str.contains(r"[,\s  €$£%]").mean() > 0.3:
         return None
+    s = col.astype("string").str.replace(r"[\s  €$£%]", "", regex=True)
     s = s.str.replace(",", "") if s.str.contains(r",\d{3}(?:\D|$)", regex=True).mean() > 0.5 or s.str.contains(".", regex=False).mean() > 0.5 else s.str.replace(",", ".")
     out = pd.to_numeric(s, errors="coerce")
     return out if len(out) and out[col.notna()].notna().mean() > 0.9 else None

@@ -27,7 +27,11 @@ function dates(p) {
   const end = new Date(times.at(-1).getTime() + (step >= DAY ? 0 : step * 1000 - 1000));
   const day = f({ weekday: "long", day: "numeric", month: "long" });
   const a = day.format(times[0]), b = day.format(end);
-  const hour = (d) => `${+f({ hour: "numeric", hourCycle: "h23" }).format(d).replace(/\D/g, "")} h`;
+  let hours;
+  const hour = (d) => {
+    hours ??= f({ hour: "numeric", hourCycle: "h23" });
+    return `${+hours.format(d).replace(/\D/g, "")} h`;
+  };
   const short = f({ day: "numeric", month: "long" }), [x, y] = [short.format(times[0]), short.format(end)];
   const span = a === b ? a : x.split(" ")[1] === y.split(" ")[1] ? `du ${x.split(" ")[0]} au ${y}` : `du ${x} au ${y}`;
   return { times, end, hour, span, day: (d) => day.format(d),
@@ -227,14 +231,15 @@ function draw() {
   if (!m) { if (state.ready) horizon(); return; }
 
   const slot = m.mode === "slot", limit = slot ? state.limit : state.at, done = state.verdict, one = done === "fait" || (a.held && a.out) ? chosen(m.p.id) : -1;
+  const muted = done === "refus" || slot ? css("--eteint") : null;
   const reach = slot ? N / 2 : Math.max(...[m.end[0], m.end[N - 1]].map((e) => Math.abs(e - limit))) || 1;
   const shade = (i) => {
-    if (done === "refus") return css("--eteint");
+    if (done === "refus") return muted;
     const far = slot ? Math.abs(i - N / 2) : Math.abs(m.end[i] - limit);
     return (beyond(m, i, limit) && !slot ? FAILS : HOLDS)[Math.min(SHADES - 1, Math.floor((far / reach) * SHADES))];
   };
 
-  const grain = (i) => (slot && beyond(m, i, limit) && !done ? css("--eteint") : shade(i));
+  const grain = (i) => (slot && beyond(m, i, limit) && !done ? muted : shade(i));
   const thin = done === "refus" ? 0.35 : slot ? 0.5 : 1;
   const field = () => {
     for (const [x, y, side, i] of G.cells) {
@@ -715,7 +720,7 @@ async function answer(proof) {
   const id = state.id, operator = $("nom").value.trim();
   const [r, data] = await api("/api/decide", { id, verdict: asked, operator, how: way, reason: asked === "reject" ? $("raison").value : "", ...proof });
   if (!r.ok) {
-    if (r.status === 423) state.locked = true;
+    if (r.status === 423) { state.locked = true; state.etag = null; }
     wrong(r.status === 423 ? LOCKED : data.field === "code" ? "Ce n'est pas le bon code." : data.field === "key" ? "Je ne t'ai pas reconnu. Réessaie, ou choisis une autre façon."
       : r.status === 409 ? "Cette proposition a déjà été décidée." : "La décision n'a pas pu être enregistrée.", data.field);
     return false;
@@ -791,11 +796,16 @@ for (const ev of ["contextmenu", "touchstart"]) finger.addEventListener(ev, (e) 
 
 /* ---------- proposals, live ---------- */
 
-async function load() {
-  const r = await fetch("/api/proposals", { headers: mine() }); if (!r.ok) return false;
+async function load(conditional = false) {
+  const headers = mine();
+  if (conditional && state.etag) headers["If-None-Match"] = state.etag;
+  const r = await fetch("/api/proposals", { headers });
+  if (r.status === 304) return true;
+  if (!r.ok) return false;
   const data = await r.json(), moved = state.project && state.project !== data.project.id; state.list = data.proposals; state.project = data.project.id; state.projects = data.projects; Object.assign(state, { locked: data.locked, mine: data.mine, operator: data.operator, app: data.app });
   if (typeof wear === "function" && !$("projet").open && JSON.stringify(data.project) !== state.look) { state.look = JSON.stringify(data.project); wear(data.project); }
   if (moved) { state.list.forEach((p) => state.seen.add(p.id)); tab("decider"); show(pending() || state.list[0] || null, true); } // another project was opened, here or on another screen
+  state.etag = $("projet").open ? null : r.headers.get("ETag");
   return true;
 }
 const pending = () => state.list.find((p) => p.status === "proposed");
@@ -803,13 +813,14 @@ const current = () => state.list.find((p) => p.id === state.id);
 
 async function poll() {
   try {
-    if (!document.hidden && (await load())) {
+    const previous = state.list;
+    if (!document.hidden && (await load(true))) {
       const fresh = state.list.filter((p) => p.status === "proposed" && !state.seen.has(p.id));
       state.list.forEach((p) => state.seen.add(p.id));
       const p = current();
       if (fresh.length && (!p || (p.status !== "proposed" && !$("feuille").open))) show(fresh[0], true);
       else if (p && !state.verdict && p.status !== "proposed" && !$("feuille").open) show(p); // decided elsewhere
-      menu();
+      else if (state.list !== previous) menu();
     }
   } catch { /* the terminal was closed: keep what is on screen */ }
   setTimeout(poll, 3000);

@@ -43,6 +43,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from base64 import b64encode
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
@@ -101,14 +102,19 @@ def check_source(s: dict) -> dict:
 TEXT_FILES = (".csv", ".tsv", ".txt")
 
 
-def _read_file(store: Store, s: dict) -> pd.DataFrame:
+def _read_file(store: Store | None, s: dict) -> pd.DataFrame:
     path = Path(s["file"]).expanduser()
     path = path if path.is_absolute() else ROOT / path
     if not path.exists():
         raise FileNotFoundError(f"source '{s['name']}': file not found: {s['file']}")
-    if Path(path.name.removesuffix(".gz")).suffix.lower() in TEXT_FILES:
+    text = Path(path.name.removesuffix(".gz")).suffix.lower() in TEXT_FILES
+    excel = path.suffix.lower() == ".xlsx"
+    if store is None and (s.get("where") or not (text or excel)):
+        with closing(Store()) as db:
+            return _read_file(db, s)
+    if text:
         df = _read_text(path)
-    elif path.suffix.lower() == ".xlsx":
+    elif excel:
         df = max(pd.read_excel(path, sheet_name=None).values(), key=len)  # the longest sheet
     else:
         quoted = str(path.resolve()).replace("\\", "\\\\").replace("'", "\\'")
@@ -187,7 +193,10 @@ def _dayfirst(col: pd.Series, s: dict) -> bool:
     """03/09/2026 is 3 September in France and 9 March in the US: decided by the data, else asked."""
     if "dayfirst" in s:
         return bool(s["dayfirst"])
-    parts = col.astype(str).str.extract(r"^\s*(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}").dropna().astype(int)
+    text = col.astype(str)
+    if text.str[:4].str.isdigit().all():  # every date starts with the year
+        return False
+    parts = text.str.extract(r"^\s*(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}").dropna().astype(int)
     if parts.empty:
         return False  # ISO dates or another unambiguous form
     if (parts[0] > 12).any():

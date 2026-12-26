@@ -89,6 +89,22 @@ def test_tools_over_stdio():
     assert out["huge_grid"].is_error and "regular grid" in message("huge_grid")
 
 
+def test_invalid_season_never_runs_the_model(monkeypatch):
+    import numpy as np
+    import pandas as pd
+    import pytest
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from aot import mcp_server as m
+
+    times = pd.date_range("2026-01-01", periods=3, freq="h", tz="UTC")
+    monkeypatch.setattr(m, "_hourly", lambda sql: (times, np.ones(3)))
+    monkeypatch.setattr(m.F, "timestral_forecast", lambda *a: pytest.fail("invalid season reached the model"))
+    for season in (0, 4, None):  # even the default week is too long here
+        with pytest.raises(ToolError, match="season"):
+            m.forecast.__wrapped__(LOAD, season=season)
+
+
 def test_a_failing_tracer_never_breaks_a_tool(monkeypatch):
     from contextlib import contextmanager
 

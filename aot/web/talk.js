@@ -162,7 +162,7 @@ function sheet(s) {
 }
 
 async function remember() {
-  const key = state.list.map((p) => p.id + p.status).join();
+  const key = state.project + ":" + state.list.map((p) => p.id + p.status).join();
   if (key === remembered || Ronron.busy) return;
   if (!remembered) $("lecons").replaceChildren(make("li", "attente", "Je relis nos décisions."));
   busy(true); Ronron.step("read");

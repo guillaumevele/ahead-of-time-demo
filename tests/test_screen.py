@@ -5,10 +5,9 @@ import threading
 import urllib.error
 import urllib.request
 
-import numpy as np
 import pytest
 
-from aot import decision, forecast as F, proof, screen, tracing
+from aot import decision, proof, screen, tracing
 from aot.store import Store
 
 SPEC = {"name": "stock", "question": "Combien ?", "series_sql": "fr_load", "horizon": 8, "unit": "pièces",
@@ -17,12 +16,7 @@ needs_cli = pytest.mark.skipif(not proof.CLI.exists(), reason="agent-proof CLI n
 
 
 @pytest.fixture()
-def running(tmp_path, monkeypatch):
-    def fake(context, horizon):
-        m = np.full(horizon, 100.0)
-        return F.QuantileForecast(np.array([0.1, 0.5, 0.9]), np.stack([m - 10, m, m + 10], axis=1))
-
-    monkeypatch.setattr(F, "timestral_forecast", fake)
+def running(tmp_path, flat_forecast):
     db = tmp_path / "db"
     with Store.brief(db) as s:
         s.load_series()
@@ -30,10 +24,15 @@ def running(tmp_path, monkeypatch):
                              llm=lambda m: json.dumps({"value": 900, "rationale": "r", "confidence": "medium"}))
     codes = []
     server = screen.Screen(0, codes.append, db, tmp_path / "receipts")
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield server, codes, r["id"]
-    server.shutdown()
-    server.server_close()
+    # shutdown() waits for the next poll. Keep the real HTTP loop and close it for every test.
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        yield server, codes, r["id"]
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
 
 
 def call(server, path, body=None, **headers):
@@ -55,6 +54,32 @@ def test_the_page_gets_the_past_and_the_whole_forecast(running):
     assert len(p["chart"]["future"]["quantiles"]) == 8 and len(p["chart"]["past"]["value"]) >= 14
     assert "None" not in p["dry_run"]
     assert codes[0] not in json.dumps(data)  # the code is never sent to the page
+
+
+def test_conditional_poll_tracks_the_device_lock_and_external_writes(running):
+    server, _, action_id = running
+    url = server.url + "api/proposals"
+    with urllib.request.urlopen(url, timeout=60) as first:
+        tag = first.headers["ETag"]
+        assert tag and first.headers["Cache-Control"] == "no-store"
+        assert not json.load(first)["mine"]
+    headers = {"If-None-Match": tag}
+    with pytest.raises(urllib.error.HTTPError) as same:
+        urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60)
+    with same.value as response:
+        assert response.code == 304 and response.read() == b""
+        assert response.headers["ETag"] == tag and response.headers["Cache-Control"] == "no-store"
+    assert call(server, "/api/proposals", **headers, Host="evil.example")[0] == 403
+    assert call(server, "/api/proposals", **(headers | {"X-Device": server.device}))[1]["mine"]
+    for _ in range(screen.MAX_WRONG):
+        server.code.use("")
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as locked:
+        assert json.load(locked)["locked"]
+        headers["If-None-Match"] = locked.headers["ETag"]
+    with Store.brief(server.db) as store:
+        store.log_event("another", "proposed", "agent", {"chart": {}})
+    status, data = call(server, "/api/proposals", **headers)
+    assert status == 200 and [p["id"] for p in data["proposals"]] == ["another", action_id]
 
 
 def test_no_yes_without_the_code_shown_in_the_terminal(running):
@@ -184,3 +209,54 @@ def test_the_split_is_worked_out_once_and_never_blocks_a_question(running):
         for _ in range(2):
             assert call(server, "/api/share", {"id": action_id}) == (200, {"end": {"do": "share", "parts": []}})
     assert asked == [(["share", action_id], False)]
+
+
+def test_split_cache_is_scoped_to_the_project(running):
+    server, _, action_id = running
+
+    def fake(*args):
+        yield {"end": {"do": "share", "parts": [server.project]}}
+
+    server.agent = fake
+    for project in ("first", "second", "first"):
+        server.project = project
+        assert call(server, "/api/share", {"id": action_id})[1]["end"]["parts"] == [project]
+
+
+def test_poll_never_combines_two_projects(running, monkeypatch, tmp_path):
+    server, _, _ = running
+    monkeypatch.setattr(screen.projects, "ROOT", tmp_path)
+    monkeypatch.setattr(screen.projects, "HOME", tmp_path / ".projects")
+    monkeypatch.setattr(screen.intake.sources, "KIT", tmp_path / "kit")
+    second = screen.projects.create()
+    original = screen.proposals
+
+    def interrupted(db):
+        rows = original(db)
+        server.open(second)
+        return rows
+
+    monkeypatch.setattr(screen, "proposals", interrupted)
+    assert call(server, "/api/proposals")[0] == 409
+    monkeypatch.setattr(screen, "proposals", original)
+    status, data = call(server, "/api/proposals")
+    assert status == 200 and data["project"]["id"] == second and data["proposals"] == []
+
+
+def test_share_discards_a_result_if_the_project_changed_and_came_back(running, monkeypatch, tmp_path):
+    server, _, action_id = running
+    monkeypatch.setattr(screen.projects, "ROOT", tmp_path)
+    monkeypatch.setattr(screen.projects, "HOME", tmp_path / ".projects")
+    monkeypatch.setattr(screen.intake.sources, "KIT", tmp_path / "kit")
+    first, second = server.project, screen.projects.create()
+
+    def interrupted(*args):
+        server.open(second)
+        used = screen.projects.current()
+        server.open(first)
+        yield {"end": {"do": "share", "parts": [used]}}
+
+    server.agent = interrupted
+    assert call(server, "/api/share", {"id": action_id})[0] == 409
+    server.agent = lambda *args: iter([{"end": {"do": "share", "parts": [first]}}])
+    assert call(server, "/api/share", {"id": action_id})[1]["end"]["parts"] == [first]
