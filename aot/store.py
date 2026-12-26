@@ -123,6 +123,13 @@ class Store:
             "(id String, event LowCardinality(String), ts DateTime64(6, 'UTC'), "
             "actor String, payload String) ENGINE = MergeTree ORDER BY (id, ts)"
         )
+        q(  # every forecast, kept for later: one row per future step and quantile level
+            "CREATE TABLE IF NOT EXISTS aot.forecasts "
+            "(forecast_id String, made_at DateTime64(3, 'UTC'), series String, stage LowCardinality(String), "
+            "model LowCardinality(String), model_size LowCardinality(String), model_revision String, "
+            "step UInt16, ts DateTime64(0, 'UTC'), level Float32, value Float64) "
+            "ENGINE = MergeTree ORDER BY (series, made_at, forecast_id, stage, step, level)"
+        )
 
     def lock(self) -> None:
         """Read-only from here on, before any query an agent may have written.
@@ -196,6 +203,25 @@ class Store:
             ]
         )
         self.session.query("INSERT INTO aot.action_log SELECT * FROM Python(df)")
+
+    def log_forecast(self, forecast_id: str, series: str, times, levels, quantiles, stage: str,
+                     model: str, revision: str = "") -> int:
+        """One forecast, as it was made: when, by which model and which size, every step and every level.
+        `stage` says what it is: "timestral" is the model's own output, "final" what the agent was shown."""
+        size = re.search(r"(\d+(?:\.\d+)?[MB])\b", model)
+        made_at = datetime.now(timezone.utc)
+        rows = [{"forecast_id": forecast_id, "made_at": made_at, "series": series, "stage": stage, "model": model,
+                 "model_size": size.group(1) if size else "", "model_revision": revision, "step": k,
+                 "ts": pd.Timestamp(t).tz_localize("UTC") if pd.Timestamp(t).tzinfo is None else pd.Timestamp(t).tz_convert("UTC"),
+                 "level": float(lv), "value": float(quantiles[k][j])}
+                for k, t in enumerate(times) for j, lv in enumerate(levels)]
+        df = pd.DataFrame(rows)  # noqa: F841 - read by chDB through the Python() table function
+        self.session.query("INSERT INTO aot.forecasts SELECT * FROM Python(df)")
+        return len(rows)
+
+    def forecasts(self, forecast_id: str | None = None) -> pd.DataFrame:
+        where = f"WHERE forecast_id = '{forecast_id}'" if forecast_id and re.fullmatch(r"[0-9a-z_-]+", forecast_id) else ""
+        return self.session.query(f"SELECT * FROM aot.forecasts {where} ORDER BY made_at, stage, step, level", "DataFrame")
 
     def events(self, action_id: str | None = None) -> pd.DataFrame:
         df = self.session.query(

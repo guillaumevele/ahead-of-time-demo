@@ -19,6 +19,9 @@ sys.path.insert(0, str(ROOT))
 from aot import screen, sources  # noqa: E402
 
 DEMO, DB = ROOT / ".demo", ROOT / ".chdb"
+# Offline only once Timestral's weights are on this machine: a new teammate downloads them on the first run.
+CACHE = Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub" / "models--mistralai--Timestral-123M"
+OFFLINE = {"HF_HUB_OFFLINE": "1"} if CACHE.exists() else {}
 START = DEMO / f"start-{os.environ.get('AOT_LANG', 'fr')}"
 
 
@@ -33,7 +36,7 @@ def aside() -> None:
 
 def agent(*args: str, text: str = "") -> str:
     r = subprocess.run([sys.executable, "-m", "aot", *args], input=text, capture_output=True, text=True, cwd=ROOT,
-                       env=screen.keys_for_agent() | {"HF_HUB_OFFLINE": "1"})
+                       env=screen.keys_for_agent() | OFFLINE)
     if r.returncode:
         sys.exit(r.stderr[-400:])
     return r.stdout
